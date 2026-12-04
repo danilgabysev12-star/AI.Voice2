@@ -13,7 +13,6 @@ asyncpg>=0.29,<1
 pymupdf>=1.24,<2
 python-multipart>=0.0.9,<1
 imageio-ffmpeg>=0.5,<1
-# local free TTS: Silero RU/EN on CPU (install torch from the CPU index)
+# Cloud TTS (ElevenLabs) + light edge-tts fallback: no torch/omegaconf.
+# numpy stays for the optional local kokoro-onnx English voice.
 numpy>=1.26,<3
-omegaconf>=2.3,<3
-torch>=2.0
