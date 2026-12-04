@@ -471,6 +471,8 @@ window.I18N_RU_EN = {
  "Скачать PDF-отчёт": "Download PDF report",
  "Скачать для Android (.apk)": "Download for Android (.apk)",
  "Скачать для Windows (.exe)": "Download for Windows (.exe)",
+ "Официальная сборка · HTTPS ·": "Official build · HTTPS ·",
+ "Проверка SHA-256": "SHA-256 check",
  "Сколько линий доступно?": "How many lines are available?",
  "Скопировано": "Copied",
  "Скопировать": "Copy",

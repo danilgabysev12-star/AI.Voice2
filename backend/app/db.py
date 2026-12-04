@@ -17,7 +17,7 @@ except ImportError:  # pragma: no cover
     asyncpg = None
 
 log = logging.getLogger("dvoice.db")
-CATALOG_VERSION = "aivoice-2026-12-v6"
+CATALOG_VERSION = "aivoice-2026-12-v7"
 
 
 class IntegrityError(Exception):

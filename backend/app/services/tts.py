@@ -1014,7 +1014,7 @@ async def warm_fillers(voices: tuple[str, ...] = ("eugene",)) -> None:
 
 
 async def preview_voice(
-    voice_key: str, speed: float | None = None, lang: str = "ru"
+    voice_key: str, speed: float | None = None, lang: str = "ru", text: str | None = None
 ) -> tuple[bytes, dict[str, str]]:
     """Always generate a fresh preview; never read or write a disk cache.
 
@@ -1023,6 +1023,10 @@ async def preview_voice(
     sides: no file is read, no file is written, and every request goes to
     ElevenLabs for a brand-new answer. The router additionally answers with
     Cache-Control: no-store, max-age=0.
+
+    `text` is the optional custom phrase typed into the call opener. When it is
+    non-empty the clicked voice reads exactly that text; an empty field keeps
+    the catalog preview line.
     """
     wanted = "en" if str(lang or "ru").startswith("en") else "ru"
     entry = catalog_entry(voice_key, wanted)
@@ -1035,7 +1039,8 @@ async def preview_voice(
         if wanted == "en"
         else "Здравствуйте! Это AI.Voice. Удобно две минуты?"
     )
-    text = str(entry.get("preview_text") or "").strip() or fallback_text
+    custom_text = str(text or "").strip()[:MAX_TEXT]
+    text = custom_text or str(entry.get("preview_text") or "").strip() or fallback_text
     audio, meta = await synthesize_speech(text, voice=key, lang=wanted, speed=speed_value)
     meta = {**meta, "cached": "0"}
     return audio, meta

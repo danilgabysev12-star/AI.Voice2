@@ -618,6 +618,12 @@ section[id] { scroll-margin-top: 86px; }
   font-size: 11.5px; font-weight: 600; transition: border-color 0.18s, background 0.18s;
 }
 .download-link:hover { border-color: rgba(124,140,255,0.45); background: rgba(94,106,210,0.12); color: var(--text); }
+.download-note {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px;
+  color: var(--muted-2); padding: 9px 2px;
+}
+.download-note a { color: #86efac; text-decoration: underline; text-underline-offset: 2px; }
+.download-note a:hover { color: #bbf7d0; }
 .footer-meta { display: flex; flex-direction: column; gap: 5px; font-size: 10.5px; color: var(--muted-2); }
 .secure-note { display: inline-flex; align-items: center; gap: 5px; color: #86efac; }
 .secure-note svg { width: 12px; height: 12px; }

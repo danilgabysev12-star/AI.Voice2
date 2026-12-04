@@ -26,6 +26,8 @@
   const FALLBACK_BANKS = ['Сбербанк', 'Т-Банк', 'Альфа-Банк', 'ВТБ', 'Райффайзен', 'Другой банк'];
 
   const FALLBACK_OPENINGS = [
+    { id: 'sales_web', label: 'Продажа сайтов и ИИ', text: 'Добрый день! Это Евгений, студия веб-разработки и AI Voice. Увидел вашу компанию на картах — подскажите, вам сейчас актуальны новые заявки из интернета или новый современный сайт?' },
+    { id: 'sales_ai', label: 'ИИ-услуги для бизнеса', text: 'Добрый день! Это Евгений, студия веб-разработки и AI Voice. Увидел вашу компанию на картах — скажите, вам интересно, чтобы сайт и ИИ-ассистент сами принимали заявки и отвечали клиентам круглосуточно?' },
     { id: 'cold', label: 'Холодный обзвон', text: 'Здравствуйте! Меня зовут Алексей, компания AI.Voice. Удобно две минуты? Я звоню по поводу автоматизации звонков вашим клиентам.' },
     { id: 'warm', label: 'Тёплый лид', text: 'Здравствуйте! Это AI.Voice. Вы интересовались тарифами на ИИ-звонки — коротко расскажу, что подойдёт под вашу задачу.' },
     { id: 'callback', label: 'Возврат клиента', text: 'Добрый день! Алексей, AI.Voice. Вы оставляли заявку — удобно сейчас обсудить детали?' }
@@ -670,7 +672,7 @@
   function renderOpeningPresets() {
     const box = $('#openingPresets');
     if (!box) return;
-    const labelsEn = { cold: 'Cold outreach', warm: 'Warm lead', callback: 'Client callback', inbound: 'Inbound / support', followup: 'After presentation' };
+    const labelsEn = { sales_web: 'Website & AI sales', sales_ai: 'AI services', cold: 'Cold outreach', warm: 'Warm lead', callback: 'Client callback', inbound: 'Inbound / support', followup: 'After presentation' };
     box.innerHTML = '';
     state.openings.forEach((preset, index) => {
       const button = document.createElement('button');
@@ -825,6 +827,15 @@
     };
   }
 
+  // The opener field is the single source of the spoken preview: whatever the
+  // user typed there ("Стартовая фраза / шаблон начала звонка") is voiced with
+  // the selected ElevenLabs voice and language. An empty field falls back to the
+  // catalog preview line on the server.
+  function previewTextFromOpener() {
+    const field = $('#callOpening');
+    return String(field && field.value ? field.value : '').trim().slice(0, 400);
+  }
+
   async function playVoicePreview(key, button) {
     const status = $('#voiceTestNote');
     if (button) setBusy(button, true, '…');
@@ -833,9 +844,11 @@
       // Anti-cache: a fresh URL on every click so Render/CDN/browser can never
       // replay an old edge-tts preview instead of the ElevenLabs studio voice.
       const cacheBust = `t=${Date.now()}`;
+      const customText = previewTextFromOpener();
+      const textQuery = customText ? `text=${encodeURIComponent(customText)}&` : '';
       const url = /^https?:/.test(key)
         ? `${key}${key.includes('?') ? '&' : '?'}${cacheBust}`
-        : `${API}/api/voice/preview/${encodeURIComponent(key)}?speed=${state.voice.speed.toFixed(2)}&lang=${state.lang}&${cacheBust}`;
+        : `${API}/api/voice/preview/${encodeURIComponent(key)}?speed=${state.voice.speed.toFixed(2)}&lang=${state.lang}&${textQuery}${cacheBust}`;
       let src = url;
       let provider = '';
       try {
@@ -1050,9 +1063,10 @@
     }
     readVoiceControls();
     $('#voiceTestNote').textContent = state.lang === 'en' ? 'Synthesizing a live phrase on the server…' : 'Синтезируем живую фразу на сервере…';
-    const text = state.lang === 'en'
+    const customText = previewTextFromOpener();
+    const text = customText || (state.lang === 'en'
       ? "Hi! I'm calling from AI Voice. How is your day going so far?"
-      : 'Здравствуйте! Это AI.Voice. Смотрите, я звоню вашим клиентам, отвечаю на вопросы и записываю на услугу.';
+      : 'Здравствуйте! Это AI.Voice. Смотрите, я звоню вашим клиентам, отвечаю на вопросы и записываю на услугу.');
     const ok = await playText(text, 0, true);
     setVoiceTestState(ok);
     $('#voiceTestNote').textContent = ok

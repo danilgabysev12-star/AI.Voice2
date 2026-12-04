@@ -111,10 +111,11 @@ async def preview_voice(
     voice_key: str,
     speed: float = Query(default=1.12, ge=1.0, le=1.45),
     lang: str = Query(default="ru", pattern=r"^(ru|en)$"),
+    text: str | None = Query(default=None, max_length=tts.MAX_TEXT),
 ):
-    """Cached preview for a voice-library card; one generation per voice+speed+lang."""
+    """Fresh preview for a voice card; optional custom text from the call opener."""
     try:
-        audio, meta = await tts.preview_voice(voice_key, speed, lang)
+        audio, meta = await tts.preview_voice(voice_key, speed, lang, text=text)
     except tts.TtsInputError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except tts.TtsUnavailable as exc:

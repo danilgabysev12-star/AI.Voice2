@@ -1,11 +1,13 @@
 {
-  "appId": "ai.voice.app",
+  "appId": "com.aivoice.app",
   "appName": "AI.Voice",
   "webDir": "www",
   "bundledWebRuntime": false,
   "server": {
+    "url": "https://aivoice-api.onrender.com",
     "androidScheme": "https",
-    "cleartext": false
+    "cleartext": false,
+    "allowNavigation": ["aivoice-api.onrender.com"]
   },
   "android": {
     "allowMixedContent": false,

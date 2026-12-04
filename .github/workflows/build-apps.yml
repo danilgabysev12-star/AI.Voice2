@@ -1,0 +1,135 @@
+name: Build AI.Voice apps
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "mobile_android/**"
+      - "client/web/**"
+      - "desktop_windows/**"
+      - ".github/workflows/build-apps.yml"
+
+permissions:
+  contents: write
+
+env:
+  CLOUD_API: "https://aivoice-api.onrender.com"
+
+jobs:
+  android:
+    name: Android APK (AI.Voice.apk)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile_android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web assets against the strict HTTPS API
+        run: python3 scripts/prepare_web.py --api "$CLOUD_API"
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Harden AndroidManifest (no cleartext, 3 permissions)
+        run: python3 scripts/patch_android.py
+
+      - name: Generate AI.Voice icons and splash
+        run: npx @capacitor/assets generate --android --iconBackgroundColor "#080A0F" --splashBackgroundColor "#080A0F"
+
+      - name: Build APK (debug-signed, installable)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk AI.Voice.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: mobile_android/AI.Voice.apk
+          if-no-files-found: error
+
+  windows:
+    name: Windows EXE (AI.Voice.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pywebview and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pywebview pyinstaller
+
+      - name: Build one-file windowed EXE
+        run: pyinstaller --onefile --windowed --name AI.Voice --collect-all webview desktop_windows/main.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: dist/AI.Voice.exe
+          if-no-files-found: error
+
+  release:
+    name: Publish latest release with SHA-256
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-exe
+          path: release
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release
+        run: |
+          sha256sum AI.Voice.apk AI.Voice.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish public GitHub Release "latest"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: AI.Voice — latest secure build
+          body: |
+            Официальные сборки AI.Voice (HTTPS only).
+
+            - `AI.Voice.apk` — Android, com.aivoice.app, cleartext HTTP отключён.
+            - `AI.Voice.exe` — Windows, pywebview, разрешён только https://aivoice-api.onrender.com.
+            - `SHA256SUMS.txt` — контрольные суммы SHA-256 обоих файлов.
+
+            Проверка: `sha256sum -c SHA256SUMS.txt` (Linux/macOS) или `Get-FileHash AI.Voice.exe -Algorithm SHA256` (Windows PowerShell).
+          files: |
+            release/AI.Voice.apk
+            release/AI.Voice.exe
+            release/SHA256SUMS.txt
+          fail_on_unmatched_files: true
