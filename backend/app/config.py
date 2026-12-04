@@ -69,7 +69,7 @@ def _bootstrap_env() -> None:
             "ELEVENLABS_API_KEY=",
             "ELEVENLABS_MODEL=eleven_multilingual_v2",
             "ELEVENLABS_VOICE_MALE=pNInz6obpgDQGcFmaJgB",
-            "ELEVENLABS_VOICE_FEMALE=EXAVITQu4vr4xnSDxMaL",
+            "ELEVENLABS_VOICE_FEMALE=XB0fDUnXU5powFXDhCwa",
             "SBP_PHONE=+7 924 162-83-05",
             "TRIAL_MAX_SECONDS=180",
             "TRIAL_MAX_TURNS=6",
@@ -261,7 +261,7 @@ class Settings:
     )
     elevenlabs_voice_female: str = field(
         default_factory=lambda: os.getenv(
-            "ELEVENLABS_VOICE_FEMALE", "EXAVITQu4vr4xnSDxMaL"
+            "ELEVENLABS_VOICE_FEMALE", "XB0fDUnXU5powFXDhCwa"
         ).strip()
     )
     # Optional cloned voice: one exact Voice ID overrides both presets.

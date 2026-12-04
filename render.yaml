@@ -42,18 +42,27 @@ services:
         sync: false
       - key: ELEVENLABS_MODEL
         value: eleven_multilingual_v2
-      # English studio voices: Adam (male) / Bella (female)
+      # Live human voices for both languages, eleven_multilingual_v2.
+      # Male: Adam (deep, confident, velvet podcast-host baritone)
+      # Female: Charlotte (bright, alive, expressive media-trainer delivery)
       - key: ELEVENLABS_VOICE_MALE
         value: pNInz6obpgDQGcFmaJgB
       - key: ELEVENLABS_VOICE_FEMALE
-        value: EXAVITQu4vr4xnSDxMaL
-      # Russian studio voices: Callum (soft baritone) / Charlotte (soft,
-      # natural Russian delivery in eleven_multilingual_v2, no US accent).
+        value: XB0fDUnXU5powFXDhCwa
+      # Russian uses the same two archetypes (English words inside Russian
+      # speech stay Latin, so they are read with a clean English accent).
       # Override here or in the Render dashboard Environment if needed.
       - key: ELEVENLABS_VOICE_RU_MALE
-        value: N2lVS1w4EtoT3dr4eOWO
+        value: pNInz6obpgDQGcFmaJgB
       - key: ELEVENLABS_VOICE_RU_FEMALE
         value: XB0fDUnXU5powFXDhCwa
+      # Live-human voice profile: low stability + high style = no robot gloss.
+      - key: ELEVENLABS_STABILITY
+        value: "0.25"
+      - key: ELEVENLABS_SIMILARITY_BOOST
+        value: "0.86"
+      - key: ELEVENLABS_STYLE
+        value: "0.60"
       - key: SBP_PHONE
         value: "+7 924 162-83-05"
       - key: ALLOWED_HOSTS

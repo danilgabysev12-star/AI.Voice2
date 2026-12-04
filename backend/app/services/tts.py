@@ -2,15 +2,17 @@
 
 Primary: ElevenLabs `eleven_multilingual_v2` via
 POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id} with the
-`xi-api-key` header. English keeps the studio pair Adam (pNInz6obpgDQGcFmaJgB)
-/ Bella (EXAVITQu4vr4xnSDxMaL) with stability 0.42 / similarity_boost 0.82 /
-style 0.35 / speaker boost on. Russian gets its own pair — Callum
-(N2lVS1w4EtoT3dr4eOWO) / Charlotte (XB0fDUnXU5powFXDhCwa) — and a livelier
-profile, stability 0.36 / similarity_boost 0.85 / style 0.45 / speaker boost
-on, which removes the flat AI monotone and keeps a natural spoken cadence
-without an American accent. Both Russian IDs are overridable through
-ELEVENLABS_VOICE_RU_MALE / ELEVENLABS_VOICE_RU_FEMALE. Enabled purely by
-ELEVENLABS_API_KEY.
+`xi-api-key` header. Both languages use the same live-human pair — Adam
+(pNInz6obpgDQGcFmaJgB, deep velvet podcast-host baritone) / Charlotte
+(XB0fDUnXU5powFXDhCwa, bright expressive trainer female) — with one shared
+profile: stability 0.25 / similarity_boost 0.86 / style 0.60 / speaker boost
+on. Low stability plus high style removes the flat "smooth robot" monotone.
+All four IDs are overridable through ELEVENLABS_VOICE_MALE /
+ELEVENLABS_VOICE_FEMALE / ELEVENLABS_VOICE_RU_MALE /
+ELEVENLABS_VOICE_RU_FEMALE. Enabled purely by ELEVENLABS_API_KEY.
+Before synthesis `prepare_speech_text` strips markdown/symbol noise, keeps
+English words in Latin script for a clean English accent inside Russian
+speech, and never lets a period be voiced.
 
 Reserve (no key, or the API answered with an error): clean `edge-tts` neural
 voices `ru-RU-DmitryNeural` (Евгений) and `ru-RU-SvetlanaNeural` (Ксения) for
@@ -104,21 +106,22 @@ def _resolve_elevenlabs_model() -> str:
 
 ELEVENLABS_MODEL = _resolve_elevenlabs_model()
 ELEVENLABS_TIMEOUT = 30.0
-# English keeps the studio pair that already sounds right.
+# English default pair: Adam (deep, confident, velvet podcast-host baritone)
+# and Charlotte (bright, lively, clearly articulated media-trainer female).
 ELEVENLABS_VOICES_EN: dict[str, str] = {
     "male": (os.getenv("ELEVENLABS_VOICE_MALE", "").strip()
              or settings.elevenlabs_voice_male.strip()
              or "pNInz6obpgDQGcFmaJgB"),  # Adam
     "female": (os.getenv("ELEVENLABS_VOICE_FEMALE", "").strip()
                or settings.elevenlabs_voice_female.strip()
-               or "EXAVITQu4vr4xnSDxMaL"),  # Bella
+               or "XB0fDUnXU5powFXDhCwa"),  # Charlotte
 }
-# Russian has its own presets, overridable per Render Environment variable.
-# Callum (soft baritone) / Charlotte (soft natural female) read Russian in
-# eleven_multilingual_v2 without the harsh American accent of the EN pair.
+# Russian uses the same two archetypes, overridable per Render Environment
+# variable: Adam for the deep host timbre, Charlotte for the live trainer
+# delivery. Both stay articulate in eleven_multilingual_v2 Russian.
 ELEVENLABS_VOICES_RU: dict[str, str] = {
     "male": (os.getenv("ELEVENLABS_VOICE_RU_MALE", "").strip()
-             or "N2lVS1w4EtoT3dr4eOWO"),  # Callum
+             or "pNInz6obpgDQGcFmaJgB"),  # Adam
     "female": (os.getenv("ELEVENLABS_VOICE_RU_FEMALE", "").strip()
                or "XB0fDUnXU5powFXDhCwa"),  # Charlotte
 }
@@ -128,22 +131,26 @@ ELEVENLABS_VOICES: dict[str, str] = ELEVENLABS_VOICES_EN
 ELEVENLABS_VOICE_OVERRIDE = (
     os.getenv("ELEVENLABS_VOICE_ID", "").strip() or settings.elevenlabs_voice_id.strip()
 )
-# English delivery: the tuned studio profile.
+# One live-human profile for both languages. Low stability releases natural
+# pitch movement, a high style value adds real emotional colour, and speaker
+# boost keeps the voice present — no "smooth robot" delivery. Each value can
+# be tuned from the Render dashboard without a redeploy of the code.
+def _env_float(name: str, default: float, low: float = 0.0, high: float = 1.0) -> float:
+    try:
+        value = float((os.getenv(name, "") or "").strip() or default)
+    except (TypeError, ValueError):
+        value = default
+    return max(low, min(high, value))
+
+
 ELEVENLABS_SETTINGS: dict[str, object] = {
-    "stability": 0.42,
-    "similarity_boost": 0.82,
-    "style": 0.35,
+    "stability": _env_float("ELEVENLABS_STABILITY", 0.25),
+    "similarity_boost": _env_float("ELEVENLABS_SIMILARITY_BOOST", 0.86),
+    "style": _env_float("ELEVENLABS_STYLE", 0.60),
     "use_speaker_boost": True,
 }
-# Russian delivery: lower stability + higher style adds live conversational
-# intonation instead of the flat AI monotone; similarity_boost keeps the
-# speaker identity stable while style moves.
-ELEVENLABS_SETTINGS_RU: dict[str, object] = {
-    "stability": 0.36,
-    "similarity_boost": 0.85,
-    "style": 0.45,
-    "use_speaker_boost": True,
-}
+# Russian shares the exact same live profile.
+ELEVENLABS_SETTINGS_RU: dict[str, object] = dict(ELEVENLABS_SETTINGS)
 # Bumped whenever the engine or its settings change: stale preview MP3s that
 # were produced by the old edge-tts fallback are regenerated instead of served.
 ELEVENLABS_ENGINE_TAG = (
@@ -186,7 +193,7 @@ def _elevenlabs_lang(preset: dict[str, str] | None) -> str:
 def elevenlabs_voice_id(preset: dict[str, str] | None = None) -> str:
     """Explicit cloned voice wins, otherwise the language pair by gender.
 
-    Russian resolves to Callum / Charlotte, English keeps Adam / Bella.
+    Both languages resolve to Adam (male) / Charlotte (female).
     """
     if ELEVENLABS_VOICE_OVERRIDE:
         return ELEVENLABS_VOICE_OVERRIDE
@@ -196,7 +203,7 @@ def elevenlabs_voice_id(preset: dict[str, str] | None = None) -> str:
 
 
 def elevenlabs_voice_settings(preset: dict[str, str] | None = None) -> dict[str, object]:
-    """Russian uses the livelier profile, English keeps the tuned studio one."""
+    """Both languages share the live-human delivery profile."""
     source = ELEVENLABS_SETTINGS_RU if _elevenlabs_lang(preset) == "ru" else ELEVENLABS_SETTINGS
     return dict(source)
 
@@ -233,8 +240,8 @@ _kokoro_gap_cache = ""
 
 TTS_INSTRUCTION = (
     "Голос: ElevenLabs eleven_multilingual_v2 при заданном "
-    "ELEVENLABS_API_KEY (ru: Callum / Charlotte, en: Adam / Bella), иначе "
-    "edge-tts ru-RU-DmitryNeural / ru-RU-SvetlanaNeural, темп +10%."
+    "ELEVENLABS_API_KEY (ru/en: Adam / Charlotte, stability 0.25, style 0.60), "
+    "иначе edge-tts ru-RU-DmitryNeural / ru-RU-SvetlanaNeural, темп +10%."
 )
 TTS_INSTRUCTION_EN = "Local CPU voice (Kokoro / edge-tts)."
 
@@ -705,6 +712,85 @@ def clean_text(raw: str) -> str:
     return text
 
 
+# Characters that must never reach the synthesizer: markdown bullets, list
+# markers, dividers and typographic dashes are silently dropped (they would
+# otherwise be spelled out or turned into an odd pause).
+_SPEAK_DROP_RE = re.compile(r"[\*#_\\|•·—–]")
+# Latin abbreviations joined by a dot (AI.Voice, AI. Voice, B2B.Platform) are
+# split by a space so eleven_multilingual_v2 reads them with a clean English
+# accent instead of letter-by-letter.
+_ABBREV_DOT_RE = re.compile(r"(?<=[A-Z0-9])\.(?=\s*[A-Z])")
+# Sentence-final dots become commas: a dot would be swallowed anyway, a comma
+# keeps the same natural pause without ever voicing a "точка".
+_SENTENCE_DOT_RE = re.compile(r"(?<!\d)\.(?!\d)")
+_SLASH_RE = re.compile(r"\s*/\s*")
+_SPACES_RE = re.compile(r"[ \t]{2,}")
+_COMMA_RUN_RE = re.compile(r"\s*[,;:]\s*(?=[,;:])")
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,;:!?])")
+_EMPTY_PUNCT_RE = re.compile(r"^[\s,;:]+")
+
+
+def prepare_speech_text(raw: str, lang: str = "ru") -> str:
+    """Turn arbitrary UI text into clean spoken text for both languages.
+
+    English words stay in Latin script, so `eleven_multilingual_v2` pronounces
+    them with a natural English accent instead of a Russian letter-by-letter
+    reading. Dots, bullets, dashes, underscores, slashes and other symbols are
+    never voiced: an ellipsis becomes a natural comma pause, `AI.Voice` becomes
+    `AI Voice`, trailing dots/colons of headings disappear, and in Russian
+    `₽` / `%` / `2ГИС` are spoken as `рублей` / `процентов` / `два гис`.
+    """
+    text = str(raw or "")
+    if not text.strip():
+        return ""
+    russian = not str(lang or "ru").lower().startswith("en")
+
+    # Normalise invisible / typographic whitespace before anything else.
+    text = (
+        text.replace("\u00a0", " ")
+        .replace("\u202f", " ")
+        .replace("\u2009", " ")
+        .replace("\u200b", "")
+        .replace("\ufeff", "")
+        .replace("«", " ").replace("»", " ")
+    )
+    # Ellipsis (and repeated dots) is a pause, not three "точки".
+    text = re.sub(r"\.{2,}", ", ", text).replace("…", ", ")
+    # Currency / percent / brand names are spoken as words (RU delivery).
+    if russian:
+        text = re.sub(r"\s*₽", " рублей", text)
+        text = re.sub(r"(\d)\s*%", r"\1 процентов", text)
+        text = re.sub(r"\s*%", " процентов", text)
+        text = re.sub(r"(?i)2\s*гис", "два гис", text)
+        text = text.replace("№", " номер ")
+        text = re.sub(r"(?i)\bт\.\s*д\.", "так далее", text)
+    else:
+        text = re.sub(r"\s*%", " percent", text)
+        text = re.sub(r"\s*₽", " rubles", text)
+    # AI.Voice -> AI Voice (Latin-only dotted abbreviations).
+    text = _ABBREV_DOT_RE.sub(" ", text)
+    # A lowercase word followed by a Latin word ends a sentence: comma pause.
+    text = re.sub(r"(?<=[a-z])\.(?=\s*[A-Za-z])", ", ", text)
+    # Markdown / bullet / divider symbols are never spoken.
+    text = _SPEAK_DROP_RE.sub(" ", text)
+    text = _SLASH_RE.sub(", ", text)
+    # Remaining sentence dots become commas so no period is ever voiced.
+    text = _SENTENCE_DOT_RE.sub(", ", text)
+    # Headings often end with "Title:" or "Title." — drop the dangling mark.
+    text = re.sub(r"(?m)[ \t]*[:.]+[ \t]*$", "", text)
+    # Tidy the punctuation we just produced.
+    text = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", text)
+    text = _COMMA_RUN_RE.sub("", text)
+    text = re.sub(r",\s*,+", ", ", text)
+    text = re.sub(r"([!?])[,\s]*\1+", r"\1", text)
+    text = _SPACES_RE.sub(" ", text)
+    lines = [_EMPTY_PUNCT_RE.sub("", line).strip() for line in text.splitlines()]
+    text = " ".join(line for line in lines if line)
+    text = re.sub(r"\s+([,;:!?])", r"\1", text)
+    return text.strip(" ,;:")
+
+
+
 def _cache_get(key: tuple[str, ...]) -> tuple[bytes, str, str, str] | None:
     data = _cache.get(key)
     if data is not None:
@@ -802,9 +888,11 @@ async def synthesize(
     speed: float | None = None,
 ) -> tuple[bytes, dict[str, str]]:
     """Return (audio bytes, meta). Raises TtsUnavailable / TtsInputError."""
-    spoken = clean_text(text)
     preset = resolve_voice(voice, lang)
     wanted = "en" if str(preset.get("lang") or "ru").startswith("en") else "ru"
+    spoken = prepare_speech_text(clean_text(text), wanted) or clean_text(text)
+    if not spoken.strip(" .,;:!?"):
+        raise TtsInputError("Пустой текст для озвучки")
     if wanted == "ru":
         rate_value = RU_RATE
         pitch_value = "+0Hz"
