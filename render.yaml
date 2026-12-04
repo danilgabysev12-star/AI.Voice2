@@ -1,4 +1,4 @@
-﻿services:
+services:
   - type: web
     name: aivoice-api
     runtime: python
@@ -42,11 +42,18 @@
         sync: false
       - key: ELEVENLABS_MODEL
         value: eleven_multilingual_v2
-      # Adam (male) / Bella (female) studio voices
+      # English studio voices: Adam (male) / Bella (female)
       - key: ELEVENLABS_VOICE_MALE
         value: pNInz6obpgDQGcFmaJgB
       - key: ELEVENLABS_VOICE_FEMALE
         value: EXAVITQu4vr4xnSDxMaL
+      # Russian studio voices: Callum (soft baritone) / Charlotte (soft,
+      # natural Russian delivery in eleven_multilingual_v2, no US accent).
+      # Override here or in the Render dashboard Environment if needed.
+      - key: ELEVENLABS_VOICE_RU_MALE
+        value: N2lVS1w4EtoT3dr4eOWO
+      - key: ELEVENLABS_VOICE_RU_FEMALE
+        value: XB0fDUnXU5powFXDhCwa
       - key: SBP_PHONE
         value: "+7 924 162-83-05"
       - key: ALLOWED_HOSTS

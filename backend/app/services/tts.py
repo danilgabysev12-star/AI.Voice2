@@ -1,10 +1,16 @@
 """Speech output: ElevenLabs studio voice first, edge-tts / Kokoro reserve.
 
-Primary: ElevenLabs `eleven_flash_v2_5` via
+Primary: ElevenLabs `eleven_multilingual_v2` via
 POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id} with the
-`xi-api-key` header. Male = Adam (pNInz6obpgDQGcFmaJgB), female = Bella
-(EXAVITQu4vr4xnSDxMaL), settings stability 0.42 / similarity_boost 0.82 /
-style 0.35 / speaker boost on. Enabled purely by ELEVENLABS_API_KEY.
+`xi-api-key` header. English keeps the studio pair Adam (pNInz6obpgDQGcFmaJgB)
+/ Bella (EXAVITQu4vr4xnSDxMaL) with stability 0.42 / similarity_boost 0.82 /
+style 0.35 / speaker boost on. Russian gets its own pair — Callum
+(N2lVS1w4EtoT3dr4eOWO) / Charlotte (XB0fDUnXU5powFXDhCwa) — and a livelier
+profile, stability 0.36 / similarity_boost 0.85 / style 0.45 / speaker boost
+on, which removes the flat AI monotone and keeps a natural spoken cadence
+without an American accent. Both Russian IDs are overridable through
+ELEVENLABS_VOICE_RU_MALE / ELEVENLABS_VOICE_RU_FEMALE. Enabled purely by
+ELEVENLABS_API_KEY.
 
 Reserve (no key, or the API answered with an error): clean `edge-tts` neural
 voices `ru-RU-DmitryNeural` (Евгений) and `ru-RU-SvetlanaNeural` (Ксения) for
@@ -98,7 +104,8 @@ def _resolve_elevenlabs_model() -> str:
 
 ELEVENLABS_MODEL = _resolve_elevenlabs_model()
 ELEVENLABS_TIMEOUT = 30.0
-ELEVENLABS_VOICES: dict[str, str] = {
+# English keeps the studio pair that already sounds right.
+ELEVENLABS_VOICES_EN: dict[str, str] = {
     "male": (os.getenv("ELEVENLABS_VOICE_MALE", "").strip()
              or settings.elevenlabs_voice_male.strip()
              or "pNInz6obpgDQGcFmaJgB"),  # Adam
@@ -106,19 +113,44 @@ ELEVENLABS_VOICES: dict[str, str] = {
                or settings.elevenlabs_voice_female.strip()
                or "EXAVITQu4vr4xnSDxMaL"),  # Bella
 }
+# Russian has its own presets, overridable per Render Environment variable.
+# Callum (soft baritone) / Charlotte (soft natural female) read Russian in
+# eleven_multilingual_v2 without the harsh American accent of the EN pair.
+ELEVENLABS_VOICES_RU: dict[str, str] = {
+    "male": (os.getenv("ELEVENLABS_VOICE_RU_MALE", "").strip()
+             or "N2lVS1w4EtoT3dr4eOWO"),  # Callum
+    "female": (os.getenv("ELEVENLABS_VOICE_RU_FEMALE", "").strip()
+               or "XB0fDUnXU5powFXDhCwa"),  # Charlotte
+}
+# Backwards-compatible alias: the English pair used to be the global default.
+ELEVENLABS_VOICES: dict[str, str] = ELEVENLABS_VOICES_EN
 # One exact cloned Voice ID (ELEVENLABS_VOICE_ID) overrides both presets.
 ELEVENLABS_VOICE_OVERRIDE = (
     os.getenv("ELEVENLABS_VOICE_ID", "").strip() or settings.elevenlabs_voice_id.strip()
 )
+# English delivery: the tuned studio profile.
 ELEVENLABS_SETTINGS: dict[str, object] = {
     "stability": 0.42,
     "similarity_boost": 0.82,
     "style": 0.35,
     "use_speaker_boost": True,
 }
+# Russian delivery: lower stability + higher style adds live conversational
+# intonation instead of the flat AI monotone; similarity_boost keeps the
+# speaker identity stable while style moves.
+ELEVENLABS_SETTINGS_RU: dict[str, object] = {
+    "stability": 0.36,
+    "similarity_boost": 0.85,
+    "style": 0.45,
+    "use_speaker_boost": True,
+}
 # Bumped whenever the engine or its settings change: stale preview MP3s that
 # were produced by the old edge-tts fallback are regenerated instead of served.
-ELEVENLABS_ENGINE_TAG = f"{ELEVENLABS_MODEL}-{'1' if ELEVENLABS_VOICE_OVERRIDE else '0'}"
+ELEVENLABS_ENGINE_TAG = (
+    f"{ELEVENLABS_MODEL}-{'1' if ELEVENLABS_VOICE_OVERRIDE else '0'}"
+    f"-ru{ELEVENLABS_VOICES_RU['male']}/{ELEVENLABS_VOICES_RU['female']}"
+    f"-s{ELEVENLABS_SETTINGS_RU['stability']}-{ELEVENLABS_SETTINGS_RU['style']}"
+)
 logger = log  # explicit name for error reporting below
 _last_elevenlabs_error = ""
 
@@ -146,12 +178,27 @@ def elevenlabs_ready() -> bool:
     return bool(elevenlabs_api_key())
 
 
+def _elevenlabs_lang(preset: dict[str, str] | None) -> str:
+    """Language of a voice preset; unknown presets behave like English."""
+    return "en" if str((preset or {}).get("lang") or "en").lower().startswith("en") else "ru"
+
+
 def elevenlabs_voice_id(preset: dict[str, str] | None = None) -> str:
-    """Explicit cloned voice wins, otherwise Adam / Bella by gender."""
+    """Explicit cloned voice wins, otherwise the language pair by gender.
+
+    Russian resolves to Callum / Charlotte, English keeps Adam / Bella.
+    """
     if ELEVENLABS_VOICE_OVERRIDE:
         return ELEVENLABS_VOICE_OVERRIDE
     gender = "female" if str((preset or {}).get("gender") or "male") == "female" else "male"
-    return ELEVENLABS_VOICES[gender]
+    pool = ELEVENLABS_VOICES_EN if _elevenlabs_lang(preset) == "en" else ELEVENLABS_VOICES_RU
+    return pool[gender]
+
+
+def elevenlabs_voice_settings(preset: dict[str, str] | None = None) -> dict[str, object]:
+    """Russian uses the livelier profile, English keeps the tuned studio one."""
+    source = ELEVENLABS_SETTINGS_RU if _elevenlabs_lang(preset) == "ru" else ELEVENLABS_SETTINGS
+    return dict(source)
 
 
 # Kokoro-ONNX English voices shipped in the local model file.
@@ -185,9 +232,9 @@ KOKORO_VOICES_PATH = settings.root_dir / "models" / "voices-v1.0.bin"
 _kokoro_gap_cache = ""
 
 TTS_INSTRUCTION = (
-    "Голос: ElevenLabs eleven_flash_v2_5 (Adam / Bella) при заданном "
-    "ELEVENLABS_API_KEY, иначе edge-tts ru-RU-DmitryNeural / "
-    "ru-RU-SvetlanaNeural, темп +10%."
+    "Голос: ElevenLabs eleven_multilingual_v2 при заданном "
+    "ELEVENLABS_API_KEY (ru: Callum / Charlotte, en: Adam / Bella), иначе "
+    "edge-tts ru-RU-DmitryNeural / ru-RU-SvetlanaNeural, темп +10%."
 )
 TTS_INSTRUCTION_EN = "Local CPU voice (Kokoro / edge-tts)."
 
@@ -483,7 +530,7 @@ async def _elevenlabs_speech(text: str, preset: dict[str, str]) -> bytes:
     payload = {
         "text": text,
         "model_id": ELEVENLABS_MODEL,
-        "voice_settings": ELEVENLABS_SETTINGS,
+        "voice_settings": elevenlabs_voice_settings(preset),
     }
     headers = {
         "xi-api-key": key,
@@ -998,10 +1045,15 @@ def catalog() -> dict[str, object]:
         "elevenlabs_model": ELEVENLABS_MODEL,
         "elevenlabs_ready": elevenlabs_ready(),
         "elevenlabs_voices": {
-            "male": elevenlabs_voice_id({"gender": "male"}),
-            "female": elevenlabs_voice_id({"gender": "female"}),
+            "male": elevenlabs_voice_id({"gender": "male", "lang": "en"}),
+            "female": elevenlabs_voice_id({"gender": "female", "lang": "en"}),
+        },
+        "elevenlabs_voices_ru": {
+            "male": elevenlabs_voice_id({"gender": "male", "lang": "ru"}),
+            "female": elevenlabs_voice_id({"gender": "female", "lang": "ru"}),
         },
         "elevenlabs_settings": dict(ELEVENLABS_SETTINGS),
+        "elevenlabs_settings_ru": dict(ELEVENLABS_SETTINGS_RU),
         "kokoro_ready": not kokoro_gap,
         "kokoro_note": kokoro_gap,
         "piper_ready": False,
