@@ -42,6 +42,11 @@ services:
         sync: false
       - key: ELEVENLABS_MODEL
         value: eleven_flash_v2_5
+      # Adam (male) / Bella (female) studio voices
+      - key: ELEVENLABS_VOICE_MALE
+        value: pNInz6obpgDQGcFmaJgB
+      - key: ELEVENLABS_VOICE_FEMALE
+        value: EXAVITQu4vr4xnSDxMaL
       - key: SBP_PHONE
         value: "+7 924 162-83-05"
       - key: ALLOWED_HOSTS

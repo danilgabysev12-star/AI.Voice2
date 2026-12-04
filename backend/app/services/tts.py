@@ -1,12 +1,17 @@
-"""Speech output: clean neural edge-tts (RU) + local Kokoro (EN), MP3.
+"""Speech output: ElevenLabs studio voice first, edge-tts / Kokoro reserve.
 
-Russian: the untouched phrase goes as-is to the free `edge-tts` neural voices
-`ru-RU-DmitryNeural` (Евгений) and `ru-RU-SvetlanaNeural` (Ксения) at a smooth
-+10% rate — no pitch shift, no SSML, no syllable slicing, no phonetic rewrites.
+Primary: ElevenLabs `eleven_flash_v2_5` via
+POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id} with the
+`xi-api-key` header. Male = Adam (pNInz6obpgDQGcFmaJgB), female = Bella
+(EXAVITQu4vr4xnSDxMaL), settings stability 0.42 / similarity_boost 0.82 /
+style 0.35 / speaker boost on. Enabled purely by ELEVENLABS_API_KEY.
+
+Reserve (no key, or the API answered with an error): clean `edge-tts` neural
+voices `ru-RU-DmitryNeural` (Евгений) and `ru-RU-SvetlanaNeural` (Ксения) for
+Russian at a smooth +10% rate — no pitch shift, no SSML, no phonetic rewrites.
 If `FISH_API_KEY` is set and `d_voice_app/my_voice.mp3` exists, the same phrase
 is cloned through https://api.fish.audio/v1/tts instead.
-English: local `kokoro-onnx` (am_michael / af_heart) unchanged; edge-tts
-en-US backup.
+English: local `kokoro-onnx` (am_michael / af_heart); edge-tts en-US backup.
 
 Output: WAV from the model or MP3 from the network, transcoded once to MP3
 through the bundled ffmpeg (imageio-ffmpeg). Without ffmpeg the WAV bytes are
@@ -57,19 +62,44 @@ FISH_TIMEOUT = 30.0
 
 # ElevenLabs is the primary voice engine for both languages. `trust_env=True`
 # lets httpx pick up the Windows system proxy / browser VPN automatically.
+# Everything here is resolved at import time from d_voice_app/.env or from the
+# cloud process environment (Render), so the studio voice turns on by simply
+# setting ELEVENLABS_API_KEY — no code change needed.
 ELEVENLABS_API_URL = "https://api.elevenlabs.io/v1/text-to-speech"
-ELEVENLABS_MODEL = "eleven_flash_v2_5"
-ELEVENLABS_TIMEOUT = 15.0
+ELEVENLABS_MODEL = (settings.elevenlabs_model or "eleven_flash_v2_5").strip() or "eleven_flash_v2_5"
+ELEVENLABS_TIMEOUT = 30.0
 ELEVENLABS_VOICES: dict[str, str] = {
-    "male": "pNInz6obpgDQGcFmaJgB",  # Adam
-    "female": "EXAVITQu4vr4xnSDxMaL",  # Bella
+    "male": (settings.elevenlabs_voice_male or "pNInz6obpgDQGcFmaJgB").strip()
+    or "pNInz6obpgDQGcFmaJgB",  # Adam
+    "female": (settings.elevenlabs_voice_female or "EXAVITQu4vr4xnSDxMaL").strip()
+    or "EXAVITQu4vr4xnSDxMaL",  # Bella
 }
+# One exact cloned Voice ID (ELEVENLABS_VOICE_ID) overrides both presets.
+ELEVENLABS_VOICE_OVERRIDE = (settings.elevenlabs_voice_id or "").strip()
 ELEVENLABS_SETTINGS: dict[str, object] = {
     "stability": 0.42,
     "similarity_boost": 0.82,
     "style": 0.35,
     "use_speaker_boost": True,
 }
+
+
+def elevenlabs_api_key() -> str:
+    """Read the key from the live environment first, then from settings."""
+    return (os.getenv("ELEVENLABS_API_KEY", "").strip() or settings.elevenlabs_api_key).strip()
+
+
+def elevenlabs_ready() -> bool:
+    return bool(elevenlabs_api_key())
+
+
+def elevenlabs_voice_id(preset: dict[str, str] | None = None) -> str:
+    """Explicit cloned voice wins, otherwise Adam / Bella by gender."""
+    if ELEVENLABS_VOICE_OVERRIDE:
+        return ELEVENLABS_VOICE_OVERRIDE
+    gender = "female" if str((preset or {}).get("gender") or "male") == "female" else "male"
+    return ELEVENLABS_VOICES[gender]
+
 
 # Kokoro-ONNX English voices shipped in the local model file.
 KOKORO_EN_VOICES: dict[str, dict[str, str]] = {
@@ -101,7 +131,11 @@ KOKORO_MODEL_PATH = settings.root_dir / "models" / "kokoro-v1.0.onnx"
 KOKORO_VOICES_PATH = settings.root_dir / "models" / "voices-v1.0.bin"
 _kokoro_gap_cache = ""
 
-TTS_INSTRUCTION = "Русский голос: edge-tts ru-RU-DmitryNeural / ru-RU-SvetlanaNeural, темп +10%."
+TTS_INSTRUCTION = (
+    "Голос: ElevenLabs eleven_flash_v2_5 (Adam / Bella) при заданном "
+    "ELEVENLABS_API_KEY, иначе edge-tts ru-RU-DmitryNeural / "
+    "ru-RU-SvetlanaNeural, темп +10%."
+)
 TTS_INSTRUCTION_EN = "Local CPU voice (Kokoro / edge-tts)."
 
 _RU_VOICE_DEFS: dict[str, dict[str, str]] = {
@@ -377,20 +411,29 @@ async def _edge_speech(text: str, voice_id: str, speed: float = EN_SPEED) -> byt
 
 
 async def _elevenlabs_speech(text: str, preset: dict[str, str]) -> bytes:
-    """ElevenLabs `eleven_flash_v2_5` for RU and EN, one attempt only."""
-    key = os.getenv("ELEVENLABS_API_KEY", "").strip()
+    """ElevenLabs `eleven_flash_v2_5` studio voice for RU and EN.
+
+    POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}
+        header xi-api-key: <ELEVENLABS_API_KEY>
+        body   {text, model_id, voice_settings}
+    One attempt per call; the caller degrades to edge-tts on any failure.
+    """
+    key = elevenlabs_api_key()
     if not key:
         raise TtsUnavailable("ELEVENLABS_API_KEY не задан")
     import httpx  # noqa: PLC0415 - optional network path
 
-    gender = "female" if str(preset.get("gender") or "male") == "female" else "male"
-    voice_id = ELEVENLABS_VOICES[gender]
+    voice_id = elevenlabs_voice_id(preset)
     payload = {
         "text": text,
         "model_id": ELEVENLABS_MODEL,
         "voice_settings": ELEVENLABS_SETTINGS,
     }
-    headers = {"xi-api-key": key, "Content-Type": "application/json", "Accept": "audio/mpeg"}
+    headers = {
+        "xi-api-key": key,
+        "Content-Type": "application/json",
+        "Accept": "audio/mpeg",
+    }
     async with httpx.AsyncClient(trust_env=True, timeout=ELEVENLABS_TIMEOUT) as client:
         response = await client.post(
             f"{ELEVENLABS_API_URL}/{voice_id}", json=payload, headers=headers
@@ -570,14 +613,21 @@ def _ru_edge_voice(preset: dict[str, str]) -> str:
 
 
 async def _russian_speech(text: str, preset: dict[str, str]) -> tuple[bytes, str, str]:
-    """RU: ElevenLabs first, then Fish Audio clone, then edge-tts +10%."""
+    """RU: ElevenLabs studio voice → (optional Fish clone) → clean edge-tts.
+
+    Without ELEVENLABS_API_KEY the very first attempt is skipped, so a cloud
+    deployment with no key boots straight onto edge-tts (+10%, no pitch).
+    """
     edge_voice = _ru_edge_voice(preset)
-    try:
-        mp3 = await _elevenlabs_speech(text, preset)
-        log.info("ru elevenlabs voice=%s chars=%s", ELEVENLABS_VOICES.get("female" if preset.get("gender") == "female" else "male"), len(text))
-        return mp3, "audio/mpeg", "elevenlabs"
-    except Exception as exc:  # noqa: BLE001 - keep the local/network reserves alive
-        log.warning("ru elevenlabs failed (%s), trying next engine", type(exc).__name__)
+    if elevenlabs_ready():
+        try:
+            mp3 = await _elevenlabs_speech(text, preset)
+            log.info("ru elevenlabs voice=%s chars=%s", elevenlabs_voice_id(preset), len(text))
+            return mp3, "audio/mpeg", "elevenlabs"
+        except Exception as exc:  # noqa: BLE001 - keep the local/network reserves alive
+            log.warning("ru elevenlabs failed (%s), trying next engine", type(exc).__name__)
+    else:
+        log.info("ru elevenlabs skipped: ELEVENLABS_API_KEY is not set")
     if os.getenv("FISH_API_KEY", "").strip() and MY_VOICE_PATH.is_file():
         try:
             mp3 = await _fish_speech(text)
@@ -594,14 +644,17 @@ async def _russian_speech(text: str, preset: dict[str, str]) -> tuple[bytes, str
 
 
 async def _english_speech(text: str, preset: dict[str, str], speed: float) -> tuple[bytes, str, str]:
-    """EN: ElevenLabs first, then local Kokoro-ONNX, then free edge-tts."""
+    """EN: ElevenLabs studio voice → local Kokoro-ONNX → free edge-tts."""
     voice_id = str(preset.get("id") or "am_michael")
-    try:
-        mp3 = await _elevenlabs_speech(text, preset)
-        log.info("en elevenlabs chars=%s", len(text))
-        return mp3, "audio/mpeg", "elevenlabs"
-    except Exception as exc:  # noqa: BLE001 - Kokoro is the local reserve
-        log.warning("en elevenlabs failed (%s), trying next engine", type(exc).__name__)
+    if elevenlabs_ready():
+        try:
+            mp3 = await _elevenlabs_speech(text, preset)
+            log.info("en elevenlabs voice=%s chars=%s", elevenlabs_voice_id(preset), len(text))
+            return mp3, "audio/mpeg", "elevenlabs"
+        except Exception as exc:  # noqa: BLE001 - Kokoro is the local reserve
+            log.warning("en elevenlabs failed (%s), trying next engine", type(exc).__name__)
+    else:
+        log.info("en elevenlabs skipped: ELEVENLABS_API_KEY is not set")
     if not _kokoro_gap_check():
         try:
             wav = await asyncio.to_thread(_kokoro_speech_sync, text, voice_id, speed)
@@ -646,6 +699,12 @@ async def synthesize(
     cached = _cache_get(cache_key)
     if cached is not None:
         audio, mime = cached
+        provider = "cache"
+        model = (
+            ELEVENLABS_MODEL
+            if elevenlabs_ready()
+            else _ru_edge_voice(preset) if wanted == "ru" else str(preset.get("id", ""))
+        )
         return audio, {
             "voice": preset.get("id", ""),
             "voice_key": preset["key"],
@@ -653,12 +712,8 @@ async def synthesize(
             "pitch": pitch_value,
             "speed": f"{speed_value:.2f}",
             "cached": "1",
-            "provider": "cache",
-            "model": (
-                ELEVENLABS_MODEL if provider == "elevenlabs"
-                else _ru_edge_voice(preset) if wanted == "ru"
-                else preset.get("id", "")
-            ),
+            "provider": provider,
+            "model": model,
             "mime": mime,
         }
 
@@ -807,9 +862,15 @@ def catalog() -> dict[str, object]:
         "speed_range": [MIN_SPEED, MAX_SPEED],
         "fillers": list(FILLERS),
         "engine": "elevenlabs-eleven_flash_v2_5 + kokoro-onnx-en",
-        "primary": "elevenlabs",
+        "primary": "elevenlabs" if elevenlabs_ready() else "edge-tts",
         "fallback": "fish-audio/edge-tts ru-RU (RU) / kokoro-onnx + edge-tts en-US (EN)",
         "elevenlabs_model": ELEVENLABS_MODEL,
+        "elevenlabs_ready": elevenlabs_ready(),
+        "elevenlabs_voices": {
+            "male": elevenlabs_voice_id({"gender": "male"}),
+            "female": elevenlabs_voice_id({"gender": "female"}),
+        },
+        "elevenlabs_settings": dict(ELEVENLABS_SETTINGS),
         "kokoro_ready": not kokoro_gap,
         "kokoro_note": kokoro_gap,
         "piper_ready": False,
