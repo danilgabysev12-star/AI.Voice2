@@ -68,8 +68,8 @@ def _bootstrap_env() -> None:
             "POLZA_TTS_VOICE_FEMALE=nova",
             "ELEVENLABS_API_KEY=",
             "ELEVENLABS_MODEL=eleven_multilingual_v2",
-            "ELEVENLABS_VOICE_MALE=pNInz6obpgDQGcFmaJgB",
-            "ELEVENLABS_VOICE_FEMALE=XB0fDUnXU5powFXDhCwa",
+            "ELEVENLABS_VOICE_MALE=iP95p4xoKVk53GoZ742B",
+            "ELEVENLABS_VOICE_FEMALE=cgSgspJ2msm6clMCkdW9",
             "SBP_PHONE=+7 924 162-83-05",
             "TRIAL_MAX_SECONDS=180",
             "TRIAL_MAX_TURNS=6",
@@ -256,12 +256,12 @@ class Settings:
     )
     elevenlabs_voice_male: str = field(
         default_factory=lambda: os.getenv(
-            "ELEVENLABS_VOICE_MALE", "pNInz6obpgDQGcFmaJgB"
+            "ELEVENLABS_VOICE_MALE", "iP95p4xoKVk53GoZ742B"
         ).strip()
     )
     elevenlabs_voice_female: str = field(
         default_factory=lambda: os.getenv(
-            "ELEVENLABS_VOICE_FEMALE", "XB0fDUnXU5powFXDhCwa"
+            "ELEVENLABS_VOICE_FEMALE", "cgSgspJ2msm6clMCkdW9"
         ).strip()
     )
     # Optional cloned voice: one exact Voice ID overrides both presets.

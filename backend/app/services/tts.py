@@ -2,17 +2,20 @@
 
 Primary: ElevenLabs `eleven_multilingual_v2` via
 POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id} with the
-`xi-api-key` header. Both languages use the same live-human pair — Adam
-(pNInz6obpgDQGcFmaJgB, deep velvet podcast-host baritone) / Charlotte
-(XB0fDUnXU5powFXDhCwa, bright expressive trainer female) — with one shared
-profile: stability 0.25 / similarity_boost 0.86 / style 0.60 / speaker boost
-on. Low stability plus high style removes the flat "smooth robot" monotone.
+`xi-api-key` header. Both languages use the same live-human pair of standard
+ElevenLabs voices that are included in the free API tier — Chris
+(iP95p4xoKVk53GoZ742B, natural conversational male) / Jessica
+(cgSgspJ2msm6clMCkdW9, bright articulate expressive female) — with one shared
+profile: stability 0.32 / similarity_boost 0.85 / style 0.50 / speaker boost
+on. Low stability plus medium style removes the flat "smooth robot" monotone.
 All four IDs are overridable through ELEVENLABS_VOICE_MALE /
 ELEVENLABS_VOICE_FEMALE / ELEVENLABS_VOICE_RU_MALE /
 ELEVENLABS_VOICE_RU_FEMALE. Enabled purely by ELEVENLABS_API_KEY.
 Before synthesis `prepare_speech_text` strips markdown/symbol noise, keeps
-English words in Latin script for a clean English accent inside Russian
-speech, and never lets a period be voiced.
+English words in Latin script (AI.Voice -> AI Voice) for a clean English
+accent inside Russian speech, and never lets a period or other symbol be
+voiced. Voice previews are never cached on disk: every request is a fresh
+ElevenLabs answer served with Cache-Control: no-store.
 
 Reserve (no key, or the API answered with an error): clean `edge-tts` neural
 voices `ru-RU-DmitryNeural` (Евгений) and `ru-RU-SvetlanaNeural` (Ксения) for
@@ -106,35 +109,55 @@ def _resolve_elevenlabs_model() -> str:
 
 ELEVENLABS_MODEL = _resolve_elevenlabs_model()
 ELEVENLABS_TIMEOUT = 30.0
-# English default pair: Adam (deep, confident, velvet podcast-host baritone)
-# and Charlotte (bright, lively, clearly articulated media-trainer female).
+# English default pair: Chris (natural, live, conversational male without a
+# robotic accent) and Jessica (bright, clearly articulated, expressive female).
+# Both are standard ElevenLabs voices available to a free API key, so the
+# studio voice works without any paid voice-library subscription.
 ELEVENLABS_VOICES_EN: dict[str, str] = {
     "male": (os.getenv("ELEVENLABS_VOICE_MALE", "").strip()
              or settings.elevenlabs_voice_male.strip()
-             or "pNInz6obpgDQGcFmaJgB"),  # Adam
+             or "iP95p4xoKVk53GoZ742B"),  # Chris
     "female": (os.getenv("ELEVENLABS_VOICE_FEMALE", "").strip()
                or settings.elevenlabs_voice_female.strip()
-               or "XB0fDUnXU5powFXDhCwa"),  # Charlotte
+               or "cgSgspJ2msm6clMCkdW9"),  # Jessica
 }
-# Russian uses the same two archetypes, overridable per Render Environment
-# variable: Adam for the deep host timbre, Charlotte for the live trainer
-# delivery. Both stay articulate in eleven_multilingual_v2 Russian.
+# Russian uses the same two free-tier archetypes, overridable per Render
+# Environment variable: Chris for a live male host, Jessica for a bright,
+# expressive female delivery. Both stay articulate in multilingual Russian.
 ELEVENLABS_VOICES_RU: dict[str, str] = {
     "male": (os.getenv("ELEVENLABS_VOICE_RU_MALE", "").strip()
-             or "pNInz6obpgDQGcFmaJgB"),  # Adam
+             or "iP95p4xoKVk53GoZ742B"),  # Chris
     "female": (os.getenv("ELEVENLABS_VOICE_RU_FEMALE", "").strip()
-               or "XB0fDUnXU5powFXDhCwa"),  # Charlotte
+               or "cgSgspJ2msm6clMCkdW9"),  # Jessica
 }
 # Backwards-compatible alias: the English pair used to be the global default.
 ELEVENLABS_VOICES: dict[str, str] = ELEVENLABS_VOICES_EN
+# Stale dashboard/`.env` variables from the earlier Adam/Charlotte deploy are
+# upgraded automatically; otherwise an old Environment value would silently
+# keep the previous voices on the free key forever.
+_LEGACY_ELEVENLABS_VOICES = {
+    "pNInz6obpgDQGcFmaJgB": ("iP95p4xoKVk53GoZ742B", "Chris"),
+    "XB0fDUnXU5powFXDhCwa": ("cgSgspJ2msm6clMCkdW9", "Jessica"),
+}
+for _pool in (ELEVENLABS_VOICES_EN, ELEVENLABS_VOICES_RU):
+    for _gender, _voice_id in list(_pool.items()):
+        _replacement = _LEGACY_ELEVENLABS_VOICES.get(_voice_id)
+        if _replacement is not None:
+            log.warning(
+                "ElevenLabs voice %s is legacy; using %s (%s) instead",
+                _voice_id,
+                _replacement[1],
+                _replacement[0],
+            )
+            _pool[_gender] = _replacement[0]
 # One exact cloned Voice ID (ELEVENLABS_VOICE_ID) overrides both presets.
 ELEVENLABS_VOICE_OVERRIDE = (
     os.getenv("ELEVENLABS_VOICE_ID", "").strip() or settings.elevenlabs_voice_id.strip()
 )
 # One live-human profile for both languages. Low stability releases natural
-# pitch movement, a high style value adds real emotional colour, and speaker
-# boost keeps the voice present — no "smooth robot" delivery. Each value can
-# be tuned from the Render dashboard without a redeploy of the code.
+# pitch movement, medium style adds real emotional colour, and speaker boost
+# keeps the voice present — no "smooth robot" delivery. Each value can be
+# tuned from the Render dashboard without a redeploy of the code.
 def _env_float(name: str, default: float, low: float = 0.0, high: float = 1.0) -> float:
     try:
         value = float((os.getenv(name, "") or "").strip() or default)
@@ -144,9 +167,9 @@ def _env_float(name: str, default: float, low: float = 0.0, high: float = 1.0) -
 
 
 ELEVENLABS_SETTINGS: dict[str, object] = {
-    "stability": _env_float("ELEVENLABS_STABILITY", 0.25),
-    "similarity_boost": _env_float("ELEVENLABS_SIMILARITY_BOOST", 0.86),
-    "style": _env_float("ELEVENLABS_STYLE", 0.60),
+    "stability": _env_float("ELEVENLABS_STABILITY", 0.32),
+    "similarity_boost": _env_float("ELEVENLABS_SIMILARITY_BOOST", 0.85),
+    "style": _env_float("ELEVENLABS_STYLE", 0.50),
     "use_speaker_boost": True,
 }
 # Russian shares the exact same live profile.
@@ -155,6 +178,7 @@ ELEVENLABS_SETTINGS_RU: dict[str, object] = dict(ELEVENLABS_SETTINGS)
 # were produced by the old edge-tts fallback are regenerated instead of served.
 ELEVENLABS_ENGINE_TAG = (
     f"{ELEVENLABS_MODEL}-{'1' if ELEVENLABS_VOICE_OVERRIDE else '0'}"
+    f"-en{ELEVENLABS_VOICES_EN['male']}/{ELEVENLABS_VOICES_EN['female']}"
     f"-ru{ELEVENLABS_VOICES_RU['male']}/{ELEVENLABS_VOICES_RU['female']}"
     f"-s{ELEVENLABS_SETTINGS_RU['stability']}-{ELEVENLABS_SETTINGS_RU['style']}"
 )
@@ -240,7 +264,7 @@ _kokoro_gap_cache = ""
 
 TTS_INSTRUCTION = (
     "Голос: ElevenLabs eleven_multilingual_v2 при заданном "
-    "ELEVENLABS_API_KEY (ru/en: Adam / Charlotte, stability 0.25, style 0.60), "
+    "ELEVENLABS_API_KEY (ru/en: Chris / Jessica, stability 0.32, style 0.50), "
     "иначе edge-tts ru-RU-DmitryNeural / ru-RU-SvetlanaNeural, темп +10%."
 )
 TTS_INSTRUCTION_EN = "Local CPU voice (Kokoro / edge-tts)."
@@ -713,16 +737,23 @@ def clean_text(raw: str) -> str:
 
 
 # Characters that must never reach the synthesizer: markdown bullets, list
-# markers, dividers and typographic dashes are silently dropped (they would
-# otherwise be spelled out or turned into an odd pause).
-_SPEAK_DROP_RE = re.compile(r"[\*#_\\|•·—–]")
-# Latin abbreviations joined by a dot (AI.Voice, AI. Voice, B2B.Platform) are
-# split by a space so eleven_multilingual_v2 reads them with a clean English
-# accent instead of letter-by-letter.
-_ABBREV_DOT_RE = re.compile(r"(?<=[A-Z0-9])\.(?=\s*[A-Z])")
+# markers, dividers, typographic dashes, brackets and stray quote marks are
+# silently dropped (they would otherwise be spelled out or turned into an odd
+# pause). Apostrophes and hyphens stay inside words: "don't", "e-mail".
+_SPEAK_DROP_RE = re.compile(r"[\*#_\\|•·—–―~^`<>\[\]{}]")
+# Dotted Latin abbreviations (AI.Voice, B2B.Platform) are joined by a space so
+# eleven_multilingual_v2 reads them with a clean English accent instead of a
+# letter-by-letter reading or a voiced "точка". Only a dot with no space after
+# it is joined: "AI. Voice" is handled explicitly above, while a real sentence
+# end ("AI Voice. Got two minutes") keeps its pause.
+_ABBREV_DOT_RE = re.compile(r"(?<=[A-Za-z0-9])\.(?=[A-Za-z])")
 # Sentence-final dots become commas: a dot would be swallowed anyway, a comma
 # keeps the same natural pause without ever voicing a "точка".
 _SENTENCE_DOT_RE = re.compile(r"(?<!\d)\.(?!\d)")
+# Column-number dots between digits are a decimal separator.
+_DECIMAL_DOT_RE = re.compile(r"(?<=\d)\.(?=\d)")
+# Dangling colons/semicolons of a heading are removed with their line tail.
+_HEADING_COLON_RE = re.compile(r"(?m)[ \t]*[:;]+[ \t]*$")
 _SLASH_RE = re.compile(r"\s*/\s*")
 _SPACES_RE = re.compile(r"[ \t]{2,}")
 _COMMA_RUN_RE = re.compile(r"\s*[,;:]\s*(?=[,;:])")
@@ -735,10 +766,12 @@ def prepare_speech_text(raw: str, lang: str = "ru") -> str:
 
     English words stay in Latin script, so `eleven_multilingual_v2` pronounces
     them with a natural English accent instead of a Russian letter-by-letter
-    reading. Dots, bullets, dashes, underscores, slashes and other symbols are
-    never voiced: an ellipsis becomes a natural comma pause, `AI.Voice` becomes
-    `AI Voice`, trailing dots/colons of headings disappear, and in Russian
-    `₽` / `%` / `2ГИС` are spoken as `рублей` / `процентов` / `два гис`.
+    reading (`AI.Voice` / `AI. Voice` become `AI Voice`). Dots, bullets,
+    dashes, underscores, slashes and other symbols are never voiced: an
+    ellipsis becomes a natural comma pause, sentence dots become commas,
+    decimal dots become decimal commas in Russian, dangling colons of
+    headings disappear, and in Russian `₽` / `%` / `2ГИС` are spoken as
+    `рублей` / `процентов` / `два гис`.
     """
     text = str(raw or "")
     if not text.strip():
@@ -753,7 +786,11 @@ def prepare_speech_text(raw: str, lang: str = "ru") -> str:
         .replace("\u200b", "")
         .replace("\ufeff", "")
         .replace("«", " ").replace("»", " ")
+        .replace("\u201c", " ").replace("\u201d", " ").replace("\u201e", " ")
     )
+    # Brand name: a dot here must never be voiced as "точка" — keep the Latin
+    # words so the model reads "AI Voice" with a clean English accent.
+    text = re.sub(r"(?i)\bAI\s*\.\s*Voice\b", "AI Voice", text)
     # Ellipsis (and repeated dots) is a pause, not three "точки".
     text = re.sub(r"\.{2,}", ", ", text).replace("…", ", ")
     # Currency / percent / brand names are spoken as words (RU delivery).
@@ -763,10 +800,18 @@ def prepare_speech_text(raw: str, lang: str = "ru") -> str:
         text = re.sub(r"\s*%", " процентов", text)
         text = re.sub(r"(?i)2\s*гис", "два гис", text)
         text = text.replace("№", " номер ")
-        text = re.sub(r"(?i)\bт\.\s*д\.", "так далее", text)
+        text = re.sub(r"(?i)\bт\.\s*д\.", " так далее ", text)
+        text = re.sub(r"(?i)\bт\.\s*п\.", " тому подобное ", text)
+        # Russian thousands separator is a dot ("1.000"): drop it before the
+        # decimal rule so the number is read as one thousand, not one point zero.
+        text = re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", "", text)
+        # Russian decimal separator is a comma, so no "точка" is ever read.
+        text = _DECIMAL_DOT_RE.sub(",", text)
     else:
         text = re.sub(r"\s*%", " percent", text)
         text = re.sub(r"\s*₽", " rubles", text)
+    # Dangling heading colons/semicolons are dropped before dot conversion.
+    text = _HEADING_COLON_RE.sub("", text)
     # AI.Voice -> AI Voice (Latin-only dotted abbreviations).
     text = _ABBREV_DOT_RE.sub(" ", text)
     # A lowercase word followed by a Latin word ends a sentence: comma pause.
@@ -776,8 +821,6 @@ def prepare_speech_text(raw: str, lang: str = "ru") -> str:
     text = _SLASH_RE.sub(", ", text)
     # Remaining sentence dots become commas so no period is ever voiced.
     text = _SENTENCE_DOT_RE.sub(", ", text)
-    # Headings often end with "Title:" or "Title." — drop the dangling mark.
-    text = re.sub(r"(?m)[ \t]*[:.]+[ \t]*$", "", text)
     # Tidy the punctuation we just produced.
     text = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", text)
     text = _COMMA_RUN_RE.sub("", text)
@@ -786,6 +829,8 @@ def prepare_speech_text(raw: str, lang: str = "ru") -> str:
     text = _SPACES_RE.sub(" ", text)
     lines = [_EMPTY_PUNCT_RE.sub("", line).strip() for line in text.splitlines()]
     text = " ".join(line for line in lines if line)
+    # A dangling dot/colon at the very end of a heading never survives.
+    text = re.sub(r"(?m)[ \t]*[.:;]+[ \t]*$", "", text)
     text = re.sub(r"\s+([,;:!?])", r"\1", text)
     return text.strip(" ,;:")
 
@@ -968,73 +1013,23 @@ async def warm_fillers(voices: tuple[str, ...] = ("eugene",)) -> None:
     log.info("filler warm-up finished (%s cached phrases)", len(_cache))
 
 
-def _preview_meta_path(target: Path) -> Path:
-    """Sidecar JSON that records which engine produced a cached preview MP3."""
-    return target.with_suffix(target.suffix + ".json")
-
-
-def _preview_cache_meta(target: Path) -> dict[str, str] | None:
-    """Cached preview metadata, or None when the file must be regenerated.
-
-    Old previews recorded by the edge-tts fallback are rejected as soon as an
-    ELEVENLABS_API_KEY is present (or the ElevenLabs model changed), so the
-    library never plays a stale non-studio recording.
-    """
-    try:
-        if not target.is_file() or target.stat().st_size <= 1024:
-            return None
-    except OSError:
-        return None
-    meta: dict[str, str] = {}
-    try:
-        raw = json.loads(_preview_meta_path(target).read_text(encoding="utf-8"))
-        if isinstance(raw, dict):
-            meta = {str(k): str(v) for k, v in raw.items()}
-    except (OSError, ValueError):
-        meta = {}
-    provider = meta.get("provider", "")
-    model = meta.get("model", "")
-    if elevenlabs_ready():
-        if provider != "elevenlabs" or model != ELEVENLABS_MODEL:
-            log.info(
-                "preview cache rejected (%s, provider=%s model=%s) — regenerating with ElevenLabs",
-                target.name,
-                provider or "unknown",
-                model or "unknown",
-            )
-            return None
-    elif not provider:
-        provider = "edge-tts"
-        model = model or "edge-tts"
-    return {"provider": provider, "model": model}
-
-
 async def preview_voice(
     voice_key: str, speed: float | None = None, lang: str = "ru"
 ) -> tuple[bytes, dict[str, str]]:
-    """Return a cached MP3 preview for a catalog voice (generate once)."""
+    """Always generate a fresh preview; never read or write a disk cache.
+
+    A stale MP3 recorded by an older engine (Adam/Charlotte, edge-tts, ...)
+    must never be replayed, so the old preview cache is fully disabled on both
+    sides: no file is read, no file is written, and every request goes to
+    ElevenLabs for a brand-new answer. The router additionally answers with
+    Cache-Control: no-store, max-age=0.
+    """
     wanted = "en" if str(lang or "ru").startswith("en") else "ru"
     entry = catalog_entry(voice_key, wanted)
     if entry is None:
         raise TtsInputError("Голос не найден в каталоге")
     key = str(entry.get("key") or voice_key)
     speed_value = max(MIN_SPEED, min(MAX_SPEED, float(speed or DEFAULT_SPEED)))
-    target = preview_path(key, speed_value, wanted)
-    cached_meta = _preview_cache_meta(target)
-    if cached_meta is not None:
-        data = target.read_bytes()
-        if len(data) > 1024:
-            return data, {
-                "voice": key,
-                "voice_key": key,
-                "rate": "0%",
-                "pitch": "-2Hz",
-                "speed": f"{speed_value:.2f}",
-                "cached": "1",
-                "provider": cached_meta.get("provider", "cache"),
-                "model": cached_meta.get("model", "preview"),
-                "mime": "audio/mpeg",
-            }
     fallback_text = (
         "Hi! I'm calling from AI Voice. How is your day going so far?"
         if wanted == "en"
@@ -1042,25 +1037,6 @@ async def preview_voice(
     )
     text = str(entry.get("preview_text") or "").strip() or fallback_text
     audio, meta = await synthesize_speech(text, voice=key, lang=wanted, speed=speed_value)
-    if meta.get("mime") == "audio/mpeg":
-        try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(audio)
-            _preview_meta_path(target).write_text(
-                json.dumps(
-                    {
-                        "provider": meta.get("provider", ""),
-                        "model": meta.get("model", ""),
-                        "engine": ELEVENLABS_ENGINE_TAG,
-                        "voice_key": key,
-                        "lang": wanted,
-                    },
-                    ensure_ascii=False,
-                ),
-                encoding="utf-8",
-            )
-        except OSError as exc:
-            log.warning("preview cache write failed: %s", type(exc).__name__)
     meta = {**meta, "cached": "0"}
     return audio, meta
 
@@ -1116,8 +1092,10 @@ def catalog() -> dict[str, object]:
                 "like_count": item.get("like_count", 0),
                 "sample_url": item.get("sample_url", ""),
                 "default": item.get("key") == catalog_default(str(item.get("lang") or "ru")),
-                "preview": preview_path(str(item.get("key")), DEFAULT_SPEED).is_file(),
-                "preview_url": f"/audio_previews/{preview_path(str(item.get('key')), DEFAULT_SPEED).name}",
+                # Previews are never cached on disk: every click is a fresh
+                # ElevenLabs render served by /api/voice/preview/{key}.
+                "preview": False,
+                "preview_url": "",
             }
             for item in library
         ],

@@ -346,6 +346,7 @@ if ASSETS_DIR.exists():
 else:  # pragma: no cover - packaging safety net
     log.warning("Client assets not found at %s", ASSETS_DIR)
 
-PREVIEW_DIR = ROOT_DIR / "client" / "audio_previews"
-PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
-app.mount("/audio_previews", StaticFiles(directory=PREVIEW_DIR), name="audio_previews")
+# Voice previews are generated fresh by /api/voice/preview/{voice_key} and are
+# never stored on disk, so the old /audio_previews static mount is gone: a
+# stale MP3 recorded by Adam/Charlotte or the edge-tts fallback can no longer
+# be served by any URL.

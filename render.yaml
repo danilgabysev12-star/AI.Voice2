@@ -42,27 +42,28 @@ services:
         sync: false
       - key: ELEVENLABS_MODEL
         value: eleven_multilingual_v2
-      # Live human voices for both languages, eleven_multilingual_v2.
-      # Male: Adam (deep, confident, velvet podcast-host baritone)
-      # Female: Charlotte (bright, alive, expressive media-trainer delivery)
+      # Standard ElevenLabs voices included in the free API tier, so the
+      # studio voice works without any paid voice-library subscription.
+      # Male: Chris (natural, live, conversational, no robotic accent)
+      # Female: Jessica (bright, articulate, expressive, excellent diction)
       - key: ELEVENLABS_VOICE_MALE
-        value: pNInz6obpgDQGcFmaJgB
+        value: iP95p4xoKVk53GoZ742B
       - key: ELEVENLABS_VOICE_FEMALE
-        value: XB0fDUnXU5powFXDhCwa
-      # Russian uses the same two archetypes (English words inside Russian
+        value: cgSgspJ2msm6clMCkdW9
+      # Russian uses the same two voices (English words inside Russian
       # speech stay Latin, so they are read with a clean English accent).
       # Override here or in the Render dashboard Environment if needed.
       - key: ELEVENLABS_VOICE_RU_MALE
-        value: pNInz6obpgDQGcFmaJgB
+        value: iP95p4xoKVk53GoZ742B
       - key: ELEVENLABS_VOICE_RU_FEMALE
-        value: XB0fDUnXU5powFXDhCwa
-      # Live-human voice profile: low stability + high style = no robot gloss.
+        value: cgSgspJ2msm6clMCkdW9
+      # Live-human voice profile: low stability + medium style = no robot gloss.
       - key: ELEVENLABS_STABILITY
-        value: "0.25"
+        value: "0.32"
       - key: ELEVENLABS_SIMILARITY_BOOST
-        value: "0.86"
+        value: "0.85"
       - key: ELEVENLABS_STYLE
-        value: "0.60"
+        value: "0.50"
       - key: SBP_PHONE
         value: "+7 924 162-83-05"
       - key: ALLOWED_HOSTS
