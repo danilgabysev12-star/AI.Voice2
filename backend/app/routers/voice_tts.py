@@ -34,6 +34,9 @@ def _catalog_payload() -> dict:
         "engine": catalog["engine"],
         "primary": catalog["primary"],
         "fallback": catalog["fallback"],
+        "elevenlabs_ready": catalog.get("elevenlabs_ready", False),
+        "elevenlabs_model": catalog.get("elevenlabs_model", ""),
+        "elevenlabs_voices": catalog.get("elevenlabs_voices", {}),
         "kokoro_ready": catalog.get("kokoro_ready", False),
         "kokoro_note": catalog.get("kokoro_note", ""),
         "instructions": catalog["instructions"],
@@ -46,6 +49,29 @@ def _catalog_payload() -> dict:
 @router.get("/voices")
 async def voices():
     return _catalog_payload()
+
+
+PROVIDER_LABEL = "elevenlabs"
+
+
+def _provider_headers(meta: dict[str, str]) -> dict[str, str]:
+    """X-TTS-Provider: elevenlabs when the studio voice really spoke, else fallback.
+
+    The raw engine stays available in X-TTS-Engine so a 200 response can never
+    hide which engine actually produced the bytes. When the key is configured
+    but ElevenLabs still failed, X-TTS-Error carries the reason.
+    """
+    engine = str(meta.get("provider") or "fallback")
+    provider = PROVIDER_LABEL if engine == "elevenlabs" else "fallback"
+    headers = {
+        "X-TTS-Provider": provider,
+        "X-TTS-Engine": engine,
+        "X-TTS-Model": str(meta.get("model", "")),
+        "X-TTS-Cached": str(meta.get("cached", "0")),
+    }
+    if provider == "fallback" and tts.elevenlabs_ready():
+        headers["X-TTS-Error"] = (tts.elevenlabs_last_error() or "unknown")[:200]
+    return headers
 
 
 async def _synthesize(text: str, voice: str | None, rate, pitch, lang: str = "ru", speed: float = 1.12) -> Response:
@@ -66,9 +92,7 @@ async def _synthesize(text: str, voice: str | None, rate, pitch, lang: str = "ru
         "X-Voice": meta["voice"],
         "X-Voice-Rate": meta["rate"],
         "X-Voice-Pitch": meta["pitch"],
-        "X-Voice-Cached": meta["cached"],
-        "X-TTS-Provider": meta["provider"],
-        "X-TTS-Model": meta["model"],
+        **_provider_headers(meta),
         "Content-Length": str(len(audio)),
     }
     return Response(content=audio, media_type=meta.get("mime", "audio/mpeg"), headers=headers)
@@ -102,10 +126,11 @@ async def preview_voice(
         content=audio,
         media_type="audio/mpeg",
         headers={
-            "Cache-Control": "public, max-age=86400",
-            "X-TTS-Provider": meta["provider"],
-            "X-TTS-Cached": meta["cached"],
+            # Never let a CDN/browser pin a stale (edge-tts) preview.
+            "Cache-Control": "no-store, max-age=0",
+            **_provider_headers(meta),
             "X-Voice": meta["voice"],
+            "Content-Length": str(len(audio)),
         },
     )
 

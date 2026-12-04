@@ -807,24 +807,66 @@
     if (accountStatus && voice) accountStatus.textContent = `${voice.title}`;
   }
 
+  function providerLabels(provider) {
+    const value = String(provider || '').trim().toLowerCase();
+    const ru = (text) => ({ ru: text, en: text });
+    if (value === 'elevenlabs') {
+      return { ru: 'Озвучено: ElevenLabs Studio', en: 'Voiced by: ElevenLabs Studio' };
+    }
+    if (value === 'kokoro') {
+      return { ru: 'Озвучено: локальный Kokoro (CPU)', en: 'Voiced by: local Kokoro (CPU)' };
+    }
+    if (value === 'fish-audio') {
+      return { ru: 'Озвучено: Fish Audio, клон голоса', en: 'Voiced by: Fish Audio clone' };
+    }
+    return {
+      ru: 'Озвучено: резервный голос edge-tts',
+      en: 'Voiced by: fallback voice edge-tts'
+    };
+  }
+
   async function playVoicePreview(key, button) {
     const status = $('#voiceTestNote');
     if (button) setBusy(button, true, '…');
+    let objectUrl = '';
     try {
+      // Anti-cache: a fresh URL on every click so Render/CDN/browser can never
+      // replay an old edge-tts preview instead of the ElevenLabs studio voice.
+      const cacheBust = `t=${Date.now()}`;
       const url = /^https?:/.test(key)
-        ? key
-        : `${API}/api/voice/preview/${encodeURIComponent(key)}?speed=${state.voice.speed.toFixed(2)}&lang=${state.lang}`;
-      const audio = new Audio(url);
+        ? `${key}${key.includes('?') ? '&' : '?'}${cacheBust}`
+        : `${API}/api/voice/preview/${encodeURIComponent(key)}?speed=${state.voice.speed.toFixed(2)}&lang=${state.lang}&${cacheBust}`;
+      let src = url;
+      let provider = '';
+      try {
+        const response = await fetch(url, {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' }
+        });
+        if (response.ok) {
+          provider = response.headers.get('X-TTS-Provider') || '';
+          const blob = await response.blob();
+          if (blob.size) {
+            objectUrl = URL.createObjectURL(blob);
+            src = objectUrl;
+          }
+        }
+      } catch (_) { /* direct <audio> load is the fallback */ }
+      const labels = providerLabels(provider);
+      if (provider) state.audio.provider = provider;
+      const audio = new Audio(src);
       audio.volume = 1;
-      audio.onended = () => setVoiceTestState(false);
+      audio.onended = () => {
+        setVoiceTestState(false);
+        if (objectUrl) { try { URL.revokeObjectURL(objectUrl); } catch (_) { /* ignore */ } }
+      };
       setVoiceTestState(true);
       await audio.play();
-      if (status) status.textContent = state.lang === 'en'
-        ? 'Playing a cached preview of the selected voice.'
-        : 'Играет превью выбранного голоса (кэшируется на сервере).';
+      if (status) status.textContent = state.lang === 'en' ? labels.en : labels.ru;
       const accountStatus = $('#accountVoiceStatus');
       if (accountStatus) accountStatus.textContent = state.lang === 'en' ? 'Playing…' : 'Играет…';
     } catch (_) {
+      if (objectUrl) { try { URL.revokeObjectURL(objectUrl); } catch (_) { /* ignore */ } }
       if (status) status.textContent = state.lang === 'en'
         ? 'Preview is temporarily unavailable. Try again in a minute.'
         : 'Превью временно недоступно. Попробуйте через минуту.';
@@ -990,9 +1032,11 @@
     button.classList.toggle('playing', Boolean(playing));
     if (!note) return;
     if (playing) {
-      const provider = state.audio.provider === 'silero' || state.audio.provider === 'silero-v3_en'
-        ? 'Silero, локальный CPU'
-        : (state.audio.provider === 'kokoro' ? 'Kokoro, локальный CPU' : 'edge-tts');
+      const provider = state.audio.provider === 'elevenlabs'
+        ? 'ElevenLabs Studio'
+        : (state.audio.provider === 'silero' || state.audio.provider === 'silero-v3_en'
+          ? 'Silero, локальный CPU'
+          : (state.audio.provider === 'kokoro' ? 'Kokoro, локальный CPU' : 'edge-tts'));
       note.textContent = `Играет живой нейроголос (${provider}). Нажмите ещё раз для остановки.`;
     }
   }

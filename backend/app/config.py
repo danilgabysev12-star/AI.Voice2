@@ -66,6 +66,10 @@ def _bootstrap_env() -> None:
             "POLZA_TTS_MODEL=openai/gpt-4o-mini-tts",
             "POLZA_TTS_VOICE_MALE=onyx",
             "POLZA_TTS_VOICE_FEMALE=nova",
+            "ELEVENLABS_API_KEY=",
+            "ELEVENLABS_MODEL=eleven_multilingual_v2",
+            "ELEVENLABS_VOICE_MALE=pNInz6obpgDQGcFmaJgB",
+            "ELEVENLABS_VOICE_FEMALE=EXAVITQu4vr4xnSDxMaL",
             "SBP_PHONE=+7 924 162-83-05",
             "TRIAL_MAX_SECONDS=180",
             "TRIAL_MAX_TURNS=6",
@@ -248,7 +252,7 @@ class Settings:
         default_factory=lambda: os.getenv("ELEVENLABS_API_KEY", "").strip()
     )
     elevenlabs_model: str = field(
-        default_factory=lambda: os.getenv("ELEVENLABS_MODEL", "eleven_flash_v2_5").strip()
+        default_factory=lambda: os.getenv("ELEVENLABS_MODEL", "eleven_multilingual_v2").strip()
     )
     elevenlabs_voice_male: str = field(
         default_factory=lambda: os.getenv(

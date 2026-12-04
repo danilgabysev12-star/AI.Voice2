@@ -66,27 +66,80 @@ FISH_TIMEOUT = 30.0
 # cloud process environment (Render), so the studio voice turns on by simply
 # setting ELEVENLABS_API_KEY — no code change needed.
 ELEVENLABS_API_URL = "https://api.elevenlabs.io/v1/text-to-speech"
-ELEVENLABS_MODEL = (settings.elevenlabs_model or "eleven_flash_v2_5").strip() or "eleven_flash_v2_5"
+# eleven_multilingual_v2: the most natural RU/EN delivery ElevenLabs offers.
+ELEVENLABS_MODEL_DEFAULT = "eleven_multilingual_v2"
+# Older flash/turbo models left over from a previous deploy are upgraded
+# automatically, otherwise a stale dashboard variable would keep the studio
+# voice on the weaker model forever.
+_LEGACY_ELEVENLABS_MODELS = {
+    "eleven_flash_v2",
+    "eleven_flash_v2_5",
+    "eleven_turbo_v2",
+    "eleven_turbo_v2_5",
+    "eleven_monolingual_v1",
+}
+
+
+def _resolve_elevenlabs_model() -> str:
+    for raw in (os.getenv("ELEVENLABS_MODEL", ""), settings.elevenlabs_model):
+        value = raw.strip()
+        if not value:
+            continue
+        if value in _LEGACY_ELEVENLABS_MODELS:
+            log.warning(
+                "ELEVENLABS_MODEL=%s is legacy; using %s instead",
+                value,
+                ELEVENLABS_MODEL_DEFAULT,
+            )
+            return ELEVENLABS_MODEL_DEFAULT
+        return value
+    return ELEVENLABS_MODEL_DEFAULT
+
+
+ELEVENLABS_MODEL = _resolve_elevenlabs_model()
 ELEVENLABS_TIMEOUT = 30.0
 ELEVENLABS_VOICES: dict[str, str] = {
-    "male": (settings.elevenlabs_voice_male or "pNInz6obpgDQGcFmaJgB").strip()
-    or "pNInz6obpgDQGcFmaJgB",  # Adam
-    "female": (settings.elevenlabs_voice_female or "EXAVITQu4vr4xnSDxMaL").strip()
-    or "EXAVITQu4vr4xnSDxMaL",  # Bella
+    "male": (os.getenv("ELEVENLABS_VOICE_MALE", "").strip()
+             or settings.elevenlabs_voice_male.strip()
+             or "pNInz6obpgDQGcFmaJgB"),  # Adam
+    "female": (os.getenv("ELEVENLABS_VOICE_FEMALE", "").strip()
+               or settings.elevenlabs_voice_female.strip()
+               or "EXAVITQu4vr4xnSDxMaL"),  # Bella
 }
 # One exact cloned Voice ID (ELEVENLABS_VOICE_ID) overrides both presets.
-ELEVENLABS_VOICE_OVERRIDE = (settings.elevenlabs_voice_id or "").strip()
+ELEVENLABS_VOICE_OVERRIDE = (
+    os.getenv("ELEVENLABS_VOICE_ID", "").strip() or settings.elevenlabs_voice_id.strip()
+)
 ELEVENLABS_SETTINGS: dict[str, object] = {
     "stability": 0.42,
     "similarity_boost": 0.82,
     "style": 0.35,
     "use_speaker_boost": True,
 }
+# Bumped whenever the engine or its settings change: stale preview MP3s that
+# were produced by the old edge-tts fallback are regenerated instead of served.
+ELEVENLABS_ENGINE_TAG = f"{ELEVENLABS_MODEL}-{'1' if ELEVENLABS_VOICE_OVERRIDE else '0'}"
+logger = log  # explicit name for error reporting below
+_last_elevenlabs_error = ""
+
+
+def elevenlabs_last_error() -> str:
+    """Last ElevenLabs failure (status + body) for diagnostics; never the key."""
+    return _last_elevenlabs_error
 
 
 def elevenlabs_api_key() -> str:
-    """Read the key from the live environment first, then from settings."""
-    return (os.getenv("ELEVENLABS_API_KEY", "").strip() or settings.elevenlabs_api_key).strip()
+    """The key exactly as the cloud env provides it, with no stray whitespace.
+
+    Render dashboard paste-ins often carry a trailing newline, spaces or
+    surrounding quotes; all of those are stripped here, so a valid key is never
+    silently ignored. Settings (d_voice_app/.env) is the fallback source.
+    """
+    raw = os.getenv("ELEVENLABS_API_KEY", "")
+    if not raw.strip():
+        raw = settings.elevenlabs_api_key
+    key = raw.strip().strip('"').strip("'").strip()
+    return key.replace("\n", "").replace("\r", "").replace("\t", "").strip("\ufeff")
 
 
 def elevenlabs_ready() -> bool:
@@ -181,7 +234,7 @@ VOICES: dict[str, dict[str, str]] = {
 FILLERS: tuple[str, ...] = ("Угу.", "Смотрите.", "Понял вас.", "Хорошо.", "Да, конечно.")
 MAX_TEXT = 900
 _CACHE_LIMIT = 128
-_cache: OrderedDict[tuple[str, ...], tuple[bytes, str]] = OrderedDict()
+_cache: OrderedDict[tuple[str, ...], tuple[bytes, str, str, str]] = OrderedDict()
 
 # edge-tts is only an optional English fallback; serialise and space requests.
 ATTEMPT_TIMEOUT = 12.0
@@ -411,19 +464,22 @@ async def _edge_speech(text: str, voice_id: str, speed: float = EN_SPEED) -> byt
 
 
 async def _elevenlabs_speech(text: str, preset: dict[str, str]) -> bytes:
-    """ElevenLabs `eleven_flash_v2_5` studio voice for RU and EN.
+    """ElevenLabs `eleven_multilingual_v2` studio voice for RU and EN.
 
     POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}
         header xi-api-key: <ELEVENLABS_API_KEY>
         body   {text, model_id, voice_settings}
     One attempt per call; the caller degrades to edge-tts on any failure.
     """
+    global _last_elevenlabs_error
     key = elevenlabs_api_key()
     if not key:
+        logger.warning("ElevenLabs skipped: ELEVENLABS_API_KEY is empty on this host")
         raise TtsUnavailable("ELEVENLABS_API_KEY не задан")
     import httpx  # noqa: PLC0415 - optional network path
 
     voice_id = elevenlabs_voice_id(preset)
+    url = f"{ELEVENLABS_API_URL}/{voice_id}"
     payload = {
         "text": text,
         "model_id": ELEVENLABS_MODEL,
@@ -434,14 +490,32 @@ async def _elevenlabs_speech(text: str, preset: dict[str, str]) -> bytes:
         "Content-Type": "application/json",
         "Accept": "audio/mpeg",
     }
-    async with httpx.AsyncClient(trust_env=True, timeout=ELEVENLABS_TIMEOUT) as client:
-        response = await client.post(
-            f"{ELEVENLABS_API_URL}/{voice_id}", json=payload, headers=headers
+    try:
+        async with httpx.AsyncClient(trust_env=True, timeout=ELEVENLABS_TIMEOUT) as client:
+            resp = await client.post(url, json=payload, headers=headers)
+    except Exception as exc:  # noqa: BLE001 - network/timeout: report loudly, then degrade
+        _last_elevenlabs_error = f"{type(exc).__name__}: {exc}"[:300]
+        logger.warning(f"ElevenLabs error {type(exc).__name__}: {exc} (url={url})")
+        raise TtsUnavailable(f"ElevenLabs network error: {type(exc).__name__}") from exc
+    if resp.status_code != 200:
+        _last_elevenlabs_error = f"HTTP {resp.status_code}: {resp.text[:200]}"
+        logger.warning(f"ElevenLabs error {resp.status_code}: {resp.text[:200]}")
+        raise TtsUnavailable(f"ElevenLabs HTTP {resp.status_code}: {resp.text[:200]}")
+    if len(resp.content) <= 1024:
+        _last_elevenlabs_error = f"HTTP 200: empty audio ({len(resp.content)} bytes)"
+        logger.warning(
+            f"ElevenLabs error 200: empty audio ({len(resp.content)} bytes) url={url}"
         )
-    if response.status_code != 200 or len(response.content) <= 1024:
-        detail = response.text[:200] if response.status_code != 200 else "empty audio"
-        raise TtsUnavailable(f"ElevenLabs HTTP {response.status_code}: {detail}")
-    return response.content
+        raise TtsUnavailable("ElevenLabs вернул пустой аудиопоток")
+    _last_elevenlabs_error = ""
+    logger.info(
+        "ElevenLabs ok model=%s voice=%s chars=%s bytes=%s",
+        ELEVENLABS_MODEL,
+        voice_id,
+        len(text),
+        len(resp.content),
+    )
+    return resp.content
 
 
 async def _fish_speech(text: str) -> bytes:
@@ -584,15 +658,15 @@ def clean_text(raw: str) -> str:
     return text
 
 
-def _cache_get(key: tuple[str, ...]) -> tuple[bytes, str] | None:
+def _cache_get(key: tuple[str, ...]) -> tuple[bytes, str, str, str] | None:
     data = _cache.get(key)
     if data is not None:
         _cache.move_to_end(key)
     return data
 
 
-def _cache_put(key: tuple[str, ...], data: bytes, mime: str) -> None:
-    _cache[key] = (data, mime)
+def _cache_put(key: tuple[str, ...], data: bytes, mime: str, provider: str, model: str) -> None:
+    _cache[key] = (data, mime, provider, model)
     _cache.move_to_end(key)
     while len(_cache) > _CACHE_LIMIT:
         _cache.popitem(last=False)
@@ -695,16 +769,18 @@ async def synthesize(
         min(MAX_SPEED, float(speed or (EN_SPEED if wanted == "en" else DEFAULT_SPEED))),
     )
 
-    cache_key = ("local", wanted, preset.get("id", ""), f"{speed_value:.2f}", spoken)
+    cache_key = (
+        "local",
+        wanted,
+        preset.get("id", ""),
+        f"{speed_value:.2f}",
+        # A new engine/model must never be served audio from the previous one.
+        f"engine:{ELEVENLABS_ENGINE_TAG if elevenlabs_ready() else 'reserve'}",
+        spoken,
+    )
     cached = _cache_get(cache_key)
     if cached is not None:
-        audio, mime = cached
-        provider = "cache"
-        model = (
-            ELEVENLABS_MODEL
-            if elevenlabs_ready()
-            else _ru_edge_voice(preset) if wanted == "ru" else str(preset.get("id", ""))
-        )
+        audio, mime, cached_provider, cached_model = cached
         return audio, {
             "voice": preset.get("id", ""),
             "voice_key": preset["key"],
@@ -712,14 +788,14 @@ async def synthesize(
             "pitch": pitch_value,
             "speed": f"{speed_value:.2f}",
             "cached": "1",
-            "provider": provider,
-            "model": model,
+            "provider": cached_provider,
+            "model": cached_model,
             "mime": mime,
         }
 
     if wanted == "en":
         audio, mime, provider = await _english_speech(spoken, preset, speed_value)
-        model = preset.get("id", "")
+        model = ELEVENLABS_MODEL if provider == "elevenlabs" else preset.get("id", "")
     else:
         audio, mime, provider = await _russian_speech(spoken, preset)
         model = (
@@ -728,7 +804,7 @@ async def synthesize(
             else provider
         )
 
-    _cache_put(cache_key, audio, mime)
+    _cache_put(cache_key, audio, mime, provider, model)
     return audio, {
         "voice": preset.get("id", ""),
         "voice_key": preset["key"],
@@ -757,6 +833,47 @@ async def warm_fillers(voices: tuple[str, ...] = ("eugene",)) -> None:
     log.info("filler warm-up finished (%s cached phrases)", len(_cache))
 
 
+def _preview_meta_path(target: Path) -> Path:
+    """Sidecar JSON that records which engine produced a cached preview MP3."""
+    return target.with_suffix(target.suffix + ".json")
+
+
+def _preview_cache_meta(target: Path) -> dict[str, str] | None:
+    """Cached preview metadata, or None when the file must be regenerated.
+
+    Old previews recorded by the edge-tts fallback are rejected as soon as an
+    ELEVENLABS_API_KEY is present (or the ElevenLabs model changed), so the
+    library never plays a stale non-studio recording.
+    """
+    try:
+        if not target.is_file() or target.stat().st_size <= 1024:
+            return None
+    except OSError:
+        return None
+    meta: dict[str, str] = {}
+    try:
+        raw = json.loads(_preview_meta_path(target).read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            meta = {str(k): str(v) for k, v in raw.items()}
+    except (OSError, ValueError):
+        meta = {}
+    provider = meta.get("provider", "")
+    model = meta.get("model", "")
+    if elevenlabs_ready():
+        if provider != "elevenlabs" or model != ELEVENLABS_MODEL:
+            log.info(
+                "preview cache rejected (%s, provider=%s model=%s) — regenerating with ElevenLabs",
+                target.name,
+                provider or "unknown",
+                model or "unknown",
+            )
+            return None
+    elif not provider:
+        provider = "edge-tts"
+        model = model or "edge-tts"
+    return {"provider": provider, "model": model}
+
+
 async def preview_voice(
     voice_key: str, speed: float | None = None, lang: str = "ru"
 ) -> tuple[bytes, dict[str, str]]:
@@ -768,7 +885,8 @@ async def preview_voice(
     key = str(entry.get("key") or voice_key)
     speed_value = max(MIN_SPEED, min(MAX_SPEED, float(speed or DEFAULT_SPEED)))
     target = preview_path(key, speed_value, wanted)
-    if target.is_file():
+    cached_meta = _preview_cache_meta(target)
+    if cached_meta is not None:
         data = target.read_bytes()
         if len(data) > 1024:
             return data, {
@@ -778,8 +896,8 @@ async def preview_voice(
                 "pitch": "-2Hz",
                 "speed": f"{speed_value:.2f}",
                 "cached": "1",
-                "provider": "cache",
-                "model": "preview",
+                "provider": cached_meta.get("provider", "cache"),
+                "model": cached_meta.get("model", "preview"),
                 "mime": "audio/mpeg",
             }
     fallback_text = (
@@ -793,6 +911,19 @@ async def preview_voice(
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(audio)
+            _preview_meta_path(target).write_text(
+                json.dumps(
+                    {
+                        "provider": meta.get("provider", ""),
+                        "model": meta.get("model", ""),
+                        "engine": ELEVENLABS_ENGINE_TAG,
+                        "voice_key": key,
+                        "lang": wanted,
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
         except OSError as exc:
             log.warning("preview cache write failed: %s", type(exc).__name__)
     meta = {**meta, "cached": "0"}
@@ -861,7 +992,7 @@ def catalog() -> dict[str, object]:
         "speed_en": EN_SPEED,
         "speed_range": [MIN_SPEED, MAX_SPEED],
         "fillers": list(FILLERS),
-        "engine": "elevenlabs-eleven_flash_v2_5 + kokoro-onnx-en",
+        "engine": f"elevenlabs-{ELEVENLABS_MODEL} + kokoro-onnx-en",
         "primary": "elevenlabs" if elevenlabs_ready() else "edge-tts",
         "fallback": "fish-audio/edge-tts ru-RU (RU) / kokoro-onnx + edge-tts en-US (EN)",
         "elevenlabs_model": ELEVENLABS_MODEL,

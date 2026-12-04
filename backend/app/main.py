@@ -201,6 +201,9 @@ async def health():
         "session_stats": call_sessions.stats(),
         "max_parallel_lines": 5,
         "tts": tts.catalog()["engine"] if tts.catalog()["available"] else "unavailable",
+        "tts_elevenlabs_ready": tts.elevenlabs_ready(),
+        "tts_elevenlabs_model": tts.ELEVENLABS_MODEL,
+        "tts_elevenlabs_error": tts.elevenlabs_last_error() or None,
         "sip_configured": sip.status()["configured"],
     }
 

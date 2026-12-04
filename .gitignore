@@ -52,6 +52,11 @@ models/
 downloads/
 
 # --- generated artifacts ---
+# Voice previews are generated per deployment (ElevenLabs studio voice).
+# Never commit them: a stale edge-tts MP3 would be served instead of the
+# studio recording. Only the sidecar metadata stays local too.
+client/audio_previews/*.mp3
+client/audio_previews/*.json
 test_ai_voice.mp3
 test_results/voice_sample.mp3
 show_admin.bat

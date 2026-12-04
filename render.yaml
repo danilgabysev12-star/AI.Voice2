@@ -1,4 +1,4 @@
-services:
+﻿services:
   - type: web
     name: aivoice-api
     runtime: python
@@ -41,7 +41,7 @@ services:
       - key: ELEVENLABS_API_KEY
         sync: false
       - key: ELEVENLABS_MODEL
-        value: eleven_flash_v2_5
+        value: eleven_multilingual_v2
       # Adam (male) / Bella (female) studio voices
       - key: ELEVENLABS_VOICE_MALE
         value: pNInz6obpgDQGcFmaJgB
