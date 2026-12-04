@@ -1,0 +1,14 @@
+﻿services:
+  dvoice:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      TRUST_PROXY: "true"
+      DVOICE_DB_PATH: /app/backend/data/dvoice.sqlite3
+    volumes:
+      - ./backend/data:/app/backend/data

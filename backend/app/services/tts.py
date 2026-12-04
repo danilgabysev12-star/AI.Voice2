@@ -1,0 +1,824 @@
+"""Speech output: clean neural edge-tts (RU) + local Kokoro (EN), MP3.
+
+Russian: the untouched phrase goes as-is to the free `edge-tts` neural voices
+`ru-RU-DmitryNeural` (Евгений) and `ru-RU-SvetlanaNeural` (Ксения) at a smooth
++10% rate — no pitch shift, no SSML, no syllable slicing, no phonetic rewrites.
+If `FISH_API_KEY` is set and `d_voice_app/my_voice.mp3` exists, the same phrase
+is cloned through https://api.fish.audio/v1/tts instead.
+English: local `kokoro-onnx` (am_michael / af_heart) unchanged; edge-tts
+en-US backup.
+
+Output: WAV from the model or MP3 from the network, transcoded once to MP3
+through the bundled ffmpeg (imageio-ffmpeg). Without ffmpeg the WAV bytes are
+served as audio/wav.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import importlib.util
+import io
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import wave
+from collections import OrderedDict
+from pathlib import Path
+
+import numpy as np
+
+from ..config import settings
+
+log = logging.getLogger("voiceai.tts")
+
+try:  # pragma: no cover - free fallback for English only
+    import edge_tts
+except Exception as exc:  # noqa: BLE001 - any import failure means "no edge fallback"
+    edge_tts = None
+    log.warning("edge-tts is unavailable: %s", exc)
+
+RU_DEFAULT_SPEAKER = "eugene"
+# Russian delivery: plain edge-tts neural voice, smooth +10% pace, no pitch.
+RU_RATE = "+10%"
+RU_SAMPLE_RATE = 24000
+EN_SPEED = 1.08
+
+# Optional Fish Audio voice clone: used only when the key and the sample exist.
+FISH_API_URL = "https://api.fish.audio/v1/tts"
+FISH_MODEL = os.getenv("FISH_AUDIO_MODEL", "speech-1.6").strip() or "speech-1.6"
+FISH_REFERENCE_ID = os.getenv("FISH_AUDIO_REFERENCE_ID", "").strip()
+MY_VOICE_PATH = Path(__file__).resolve().parents[3] / "my_voice.mp3"
+FISH_TIMEOUT = 30.0
+
+# ElevenLabs is the primary voice engine for both languages. `trust_env=True`
+# lets httpx pick up the Windows system proxy / browser VPN automatically.
+ELEVENLABS_API_URL = "https://api.elevenlabs.io/v1/text-to-speech"
+ELEVENLABS_MODEL = "eleven_flash_v2_5"
+ELEVENLABS_TIMEOUT = 15.0
+ELEVENLABS_VOICES: dict[str, str] = {
+    "male": "pNInz6obpgDQGcFmaJgB",  # Adam
+    "female": "EXAVITQu4vr4xnSDxMaL",  # Bella
+}
+ELEVENLABS_SETTINGS: dict[str, object] = {
+    "stability": 0.42,
+    "similarity_boost": 0.82,
+    "style": 0.35,
+    "use_speaker_boost": True,
+}
+
+# Kokoro-ONNX English voices shipped in the local model file.
+KOKORO_EN_VOICES: dict[str, dict[str, str]] = {
+    "am_michael": {
+        "label": "Michael",
+        "gender": "male",
+        "accent": "US",
+        "edge": "en-US-AndrewMultilingualNeural",
+        "hint": "уверенный американский мужской",
+        "lang_code": "en-us",
+    },
+    "af_heart": {
+        "label": "Heart",
+        "gender": "female",
+        "accent": "US",
+        "edge": "en-US-AvaMultilingualNeural",
+        "hint": "тёплый живой американский женский",
+        "lang_code": "en-us",
+    },
+}
+EN_DEFAULT_BY_GENDER: dict[str, str] = {"male": "am_michael", "female": "af_heart"}
+EN_VOICE_IDS: dict[str, str] = {
+    "male": KOKORO_EN_VOICES["am_michael"]["edge"],
+    "female": KOKORO_EN_VOICES["af_heart"]["edge"],
+}
+_EN_VOICE_LABELS: dict[str, str] = {"male": "Michael", "female": "Heart"}
+
+KOKORO_MODEL_PATH = settings.root_dir / "models" / "kokoro-v1.0.onnx"
+KOKORO_VOICES_PATH = settings.root_dir / "models" / "voices-v1.0.bin"
+_kokoro_gap_cache = ""
+
+TTS_INSTRUCTION = "Русский голос: edge-tts ru-RU-DmitryNeural / ru-RU-SvetlanaNeural, темп +10%."
+TTS_INSTRUCTION_EN = "Local CPU voice (Kokoro / edge-tts)."
+
+_RU_VOICE_DEFS: dict[str, dict[str, str]] = {
+    "eugene": {
+        "id": "eugene",
+        "edge": "ru-RU-DmitryNeural",
+        "label": "Евгений",
+        "gender": "male",
+        "lang": "ru",
+        "hint": "Мужской, уверенный — холодные звонки и продажи",
+        "rate": RU_RATE,
+        "pitch": "+0Hz",
+    },
+    "xenia": {
+        "id": "xenia",
+        "edge": "ru-RU-SvetlanaNeural",
+        "label": "Ксения",
+        "gender": "female",
+        "lang": "ru",
+        "hint": "Женский, мягкий — входящие звонки и сервис",
+        "rate": RU_RATE,
+        "pitch": "+0Hz",
+    },
+}
+
+VOICES: dict[str, dict[str, str]] = {
+    **_RU_VOICE_DEFS,
+    **{
+        voice_id: {
+            "id": voice_id,
+            "edge": meta["edge"],
+            "label": meta["label"],
+            "gender": meta["gender"],
+            "lang": "en",
+            "hint": f"{meta['accent']} · {meta['hint']}",
+            "rate": "0%",
+            "pitch": "-2Hz",
+        }
+        for voice_id, meta in KOKORO_EN_VOICES.items()
+    },
+}
+
+FILLERS: tuple[str, ...] = ("Угу.", "Смотрите.", "Понял вас.", "Хорошо.", "Да, конечно.")
+MAX_TEXT = 900
+_CACHE_LIMIT = 128
+_cache: OrderedDict[tuple[str, ...], tuple[bytes, str]] = OrderedDict()
+
+# edge-tts is only an optional English fallback; serialise and space requests.
+ATTEMPT_TIMEOUT = 12.0
+MIN_INTERVAL = 1.0
+_synth_lock: asyncio.Lock | None = None
+_last_request_at = 0.0
+
+VOICE_CATALOG_PATH = Path(__file__).resolve().parents[2] / "voices_catalog.json"
+PREVIEW_DIR = settings.root_dir / "client" / "audio_previews"
+DEFAULT_SPEED = 1.12
+MIN_SPEED = 0.8
+MAX_SPEED = 1.45
+PAUSE_TRIM_ENABLED = False
+_voice_catalog_cache: dict[str, object] = {"mtime": 0.0, "data": None}
+
+_ENGINE_LOCK = threading.Lock()
+_engine_cache: dict[str, object] = {}
+
+
+# --------------------------------------------------------------------------- #
+# voice catalog
+# --------------------------------------------------------------------------- #
+def load_voice_catalog() -> dict[str, object]:
+    """Read backend/voices_catalog.json, reloading only when the file changes."""
+    global _voice_catalog_cache
+    try:
+        mtime = VOICE_CATALOG_PATH.stat().st_mtime
+    except OSError:
+        return {"default": "adam", "voices": []}
+    if _voice_catalog_cache["data"] is not None and _voice_catalog_cache["mtime"] == mtime:
+        return _voice_catalog_cache["data"]  # type: ignore[return-value]
+    try:
+        data = json.loads(VOICE_CATALOG_PATH.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("voices"), list):
+            raise ValueError("bad catalog shape")
+    except (OSError, ValueError) as exc:
+        log.warning("voice catalog is unavailable: %s", type(exc).__name__)
+        return {"default": "adam", "voices": []}
+    _voice_catalog_cache = {"mtime": mtime, "data": data}
+    return data
+
+
+def catalog_voices(lang: str | None = None) -> list[dict[str, object]]:
+    data = load_voice_catalog()
+    if lang in {"ru", "en"}:
+        items = data.get(lang)
+        if isinstance(items, list):
+            return list(items)
+    return list(data.get("voices") or [])
+
+
+def catalog_default(lang: str = "ru") -> str:
+    value = load_voice_catalog().get("default")
+    if isinstance(value, dict):
+        return str(value.get(lang) or value.get("ru") or RU_DEFAULT_SPEAKER)
+    return str(value or RU_DEFAULT_SPEAKER)
+
+
+def catalog_entry(raw: str | None, lang: str | None = None) -> dict[str, object] | None:
+    value = (raw or "").strip()
+    if not value:
+        return None
+    pools: list[list[dict[str, object]]] = []
+    if lang in {"ru", "en"}:
+        pools.append(catalog_voices(lang))
+    pools.append(catalog_voices())
+    seen: set[int] = set()
+    for pool in pools:
+        for item in pool:
+            if id(item) in seen:
+                continue
+            seen.add(id(item))
+            if value in {item.get("key"), item.get("reference_id"), item.get("title")}:
+                return item
+    return None
+
+
+def preview_path(voice_key: str, speed: float | None = None, lang: str = "ru") -> Path:
+    safe = re.sub(r"[^a-z0-9_-]", "", (voice_key or "").lower()) or "voice"
+    if speed is None:
+        return PREVIEW_DIR / f"{safe}.mp3"
+    speed_tag = f"{float(speed):.2f}".replace(".", "p")
+    lang_tag = "_en" if str(lang or "ru").startswith("en") else ""
+    return PREVIEW_DIR / f"{safe}_{speed_tag}{lang_tag}.mp3"
+
+
+# --------------------------------------------------------------------------- #
+# legacy configuration hooks (kept as no-ops so the admin API keeps working)
+# --------------------------------------------------------------------------- #
+class TtsUnavailable(Exception):
+    """No voice engine could synthesize the phrase."""
+
+
+class TtsInputError(ValueError):
+    """Text is empty or too long."""
+
+
+def _ffmpeg_exe() -> str:
+    try:
+        import imageio_ffmpeg  # type: ignore
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:  # noqa: BLE001 - optional binary
+        return shutil.which("ffmpeg") or ""
+
+
+def _wav_bytes(samples: np.ndarray, sample_rate: int = RU_SAMPLE_RATE) -> bytes:
+    mono = np.clip(samples, -1.0, 1.0)
+    pcm = (mono * 32767.0).astype("<i2")
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(sample_rate)
+        handle.writeframes(pcm.tobytes())
+    return buffer.getvalue()
+
+
+def _to_mp3(wav: bytes, speed: float = 1.0) -> bytes:
+    """Transcode WAV -> MP3 (and apply speed via atempo in the same pass)."""
+    exe = _ffmpeg_exe()
+    if not exe:
+        return b""
+    filters: list[str] = []
+    if abs(float(speed or 1.0) - 1.0) > 0.02:
+        filters.append(f"atempo={max(0.5, min(2.0, float(speed))):.3f}")
+    command = [exe, "-hide_banner", "-loglevel", "error", "-f", "wav", "-i", "pipe:0"]
+    if filters:
+        command += ["-filter:a", ",".join(filters)]
+    command += ["-ac", "1", "-ar", "48000", "-b:a", "128k", "-f", "mp3", "pipe:1"]
+    try:
+        result = subprocess.run(command, input=wav, capture_output=True, timeout=120)
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.warning("mp3 transcode failed: %s", type(exc).__name__)
+        return b""
+    if result.returncode == 0 and len(result.stdout) > 1024:
+        return result.stdout
+    log.warning("mp3 transcode returned code=%s", result.returncode)
+    return b""
+
+
+def _kokoro_gap_check() -> str:
+    """Empty string when Kokoro-ONNX can run locally, otherwise the reason."""
+    global _kokoro_gap_cache
+    if _kokoro_gap_cache:
+        return _kokoro_gap_cache
+    if importlib.util.find_spec("kokoro_onnx") is None:
+        _kokoro_gap_cache = "kokoro-onnx is not installed"
+    elif not KOKORO_MODEL_PATH.is_file() or not KOKORO_VOICES_PATH.is_file():
+        _kokoro_gap_cache = f"missing weights in {KOKORO_MODEL_PATH.parent}"
+    else:
+        _kokoro_gap_cache = ""
+    return _kokoro_gap_cache
+
+
+def _kokoro_speech_sync(text: str, voice_id: str, speed: float) -> bytes:
+    """Kokoro-ONNX English synthesis on CPU."""
+    from kokoro_onnx import Kokoro  # noqa: PLC0415 - optional dependency
+
+    kokoro = _engine_cache.get("kokoro")
+    if kokoro is None:
+        kokoro = Kokoro(str(KOKORO_MODEL_PATH), str(KOKORO_VOICES_PATH))
+        _engine_cache["kokoro"] = kokoro
+    meta = KOKORO_EN_VOICES.get(voice_id, KOKORO_EN_VOICES["am_michael"])
+    samples, sample_rate = kokoro.create(
+        text,
+        voice=voice_id,
+        speed=float(speed),
+        lang=meta.get("lang_code", "en-us"),
+    )
+    return _wav_bytes(np.asarray(samples, dtype=np.float32).reshape(-1), int(sample_rate))
+
+
+async def _edge_stream(text: str, voice_id: str, rate: str = "+0%", pitch: str | None = None) -> bytes:
+    if edge_tts is None:
+        raise TtsUnavailable("edge-tts не установлен на сервере")
+    kwargs: dict[str, str] = {"rate": rate}
+    if pitch:
+        kwargs["pitch"] = pitch
+    communicate = edge_tts.Communicate(text, voice=voice_id, **kwargs)
+    buffer = bytearray()
+    async for chunk in communicate.stream():
+        if chunk.get("type") == "audio" and chunk.get("data"):
+            buffer.extend(chunk["data"])
+    if not buffer:
+        raise TtsUnavailable("Сервис озвучки вернул пустой ответ")
+    return bytes(buffer)
+
+
+def _edge_stream_sync(text: str, voice_id: str, rate: str = "+0%", pitch: str | None = None) -> bytes:
+    return asyncio.run(_edge_stream(text, voice_id, rate, pitch))
+
+
+async def _edge_speech_rate(
+    text: str, voice_id: str, rate: str, pitch: str | None = None
+) -> bytes:
+    """One throttled edge-tts request with a single retry on empty audio."""
+    global _synth_lock, _last_request_at
+    if edge_tts is None:
+        raise TtsUnavailable("edge-tts не установлен на сервере")
+    if _synth_lock is None:
+        _synth_lock = asyncio.Lock()
+    async with _synth_lock:
+        wait = MIN_INTERVAL - (time.monotonic() - _last_request_at)
+        if wait > 0:
+            await asyncio.sleep(wait)
+        _last_request_at = time.monotonic()
+        last_error: Exception | None = None
+        # The free endpoint occasionally answers NoAudioReceived for a single
+        # request; one immediate retry fixes that without touching the voice.
+        for _attempt in range(2):
+            try:
+                return await asyncio.wait_for(
+                    asyncio.to_thread(_edge_stream_sync, text, voice_id, rate, pitch),
+                    timeout=ATTEMPT_TIMEOUT,
+                )
+            except (TtsUnavailable, asyncio.TimeoutError, Exception) as exc:  # noqa: BLE001
+                last_error = exc
+                await asyncio.sleep(0.35)
+        raise last_error or TtsUnavailable("edge-tts недоступен")
+
+
+async def _edge_speech(text: str, voice_id: str, speed: float = EN_SPEED) -> bytes:
+    """English backup voice: the caller's speed becomes the edge-tts rate."""
+    rate = f"{round((float(speed or EN_SPEED) - 1.0) * 100):+d}%"
+    return await _edge_speech_rate(text, voice_id, rate)
+
+
+async def _elevenlabs_speech(text: str, preset: dict[str, str]) -> bytes:
+    """ElevenLabs `eleven_flash_v2_5` for RU and EN, one attempt only."""
+    key = os.getenv("ELEVENLABS_API_KEY", "").strip()
+    if not key:
+        raise TtsUnavailable("ELEVENLABS_API_KEY не задан")
+    import httpx  # noqa: PLC0415 - optional network path
+
+    gender = "female" if str(preset.get("gender") or "male") == "female" else "male"
+    voice_id = ELEVENLABS_VOICES[gender]
+    payload = {
+        "text": text,
+        "model_id": ELEVENLABS_MODEL,
+        "voice_settings": ELEVENLABS_SETTINGS,
+    }
+    headers = {"xi-api-key": key, "Content-Type": "application/json", "Accept": "audio/mpeg"}
+    async with httpx.AsyncClient(trust_env=True, timeout=ELEVENLABS_TIMEOUT) as client:
+        response = await client.post(
+            f"{ELEVENLABS_API_URL}/{voice_id}", json=payload, headers=headers
+        )
+    if response.status_code != 200 or len(response.content) <= 1024:
+        detail = response.text[:200] if response.status_code != 200 else "empty audio"
+        raise TtsUnavailable(f"ElevenLabs HTTP {response.status_code}: {detail}")
+    return response.content
+
+
+async def _fish_speech(text: str) -> bytes:
+    """Clone the owner's voice through Fish Audio (only when configured)."""
+    key = os.getenv("FISH_API_KEY", "").strip()
+    if not key:
+        raise TtsUnavailable("FISH_API_KEY не задан")
+    if not MY_VOICE_PATH.is_file():
+        raise TtsUnavailable(f"нет файла {MY_VOICE_PATH.name}")
+    import httpx  # noqa: PLC0415 - optional network path
+
+    body: dict[str, object] = {"text": text, "format": "mp3", "mp3_bitrate": 128}
+    if FISH_REFERENCE_ID:
+        body["reference_id"] = FISH_REFERENCE_ID
+    else:
+        body["references"] = [
+            {
+                "audio": base64.b64encode(MY_VOICE_PATH.read_bytes()).decode("ascii"),
+                "text": "",
+            }
+        ]
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+        "model": FISH_MODEL,
+    }
+    async with httpx.AsyncClient(timeout=FISH_TIMEOUT) as client:
+        response = await client.post(FISH_API_URL, json=body, headers=headers)
+    if response.status_code != 200 or len(response.content) <= 1024:
+        raise TtsUnavailable(f"Fish Audio вернул HTTP {response.status_code}")
+    return response.content
+
+
+# --------------------------------------------------------------------------- #
+# text + voice helpers
+# --------------------------------------------------------------------------- #
+def resolve_voice(raw: str | None, lang: str = "ru") -> dict[str, str]:
+    value = (raw or "").strip()
+    wanted = "en" if (lang or "ru").lower().startswith("en") else "ru"
+    entry = catalog_entry(value)
+    if entry is not None:
+        gender = str(entry.get("gender") or "male")
+        preset = {
+            "key": str(entry.get("key") or "adam"),
+            "id": (
+                str(entry.get("key") or "")
+                if wanted == "en"
+                else ("xenia" if gender == "female" else "eugene")
+            ),
+            "label": str(entry.get("title") or "AI.Voice"),
+            "gender": gender,
+            "lang": wanted,
+            "hint": str(entry.get("description") or ""),
+            "rate": "0%",
+            "pitch": "-2Hz",
+        }
+        if wanted == "ru":
+            preset["edge"] = VOICES["xenia" if gender == "female" else "eugene"]["edge"]
+    elif value in VOICES:
+        preset = {"key": value, **VOICES[value]}
+    else:
+        preset = None
+        for key, voice in VOICES.items():
+            if value.lower() in {voice["id"].lower(), key}:
+                preset = {"key": key, **voice}
+                break
+        if preset is None:
+            if not value:
+                entry = catalog_entry(catalog_default(wanted))
+                if entry is not None:
+                    return resolve_voice(str(entry.get("key")), wanted)
+            preset = {"key": "eugene", **VOICES["eugene"]}
+
+    if wanted == "en":
+        gender = preset.get("gender", "male")
+        default_id = EN_DEFAULT_BY_GENDER.get(gender, "am_michael")
+        current = str(preset.get("id") or "")
+        kokoro_id = current if current in KOKORO_EN_VOICES else default_id
+        meta = KOKORO_EN_VOICES[kokoro_id]
+        preset = {
+            **preset,
+            "lang": "en",
+            "id": kokoro_id,
+            "edge": meta["edge"],
+            "label": meta["label"] if current not in KOKORO_EN_VOICES else preset.get("label", meta["label"]),
+            "hint": preset.get("hint") or f"{meta['accent']} · {meta['hint']}",
+        }
+    return preset
+
+
+def _percent(raw: str | int | float | None, default: str, low: int, high: int) -> str:
+    if raw is None or raw == "":
+        return default
+    if isinstance(raw, (int, float)):
+        value = float(raw)
+    else:
+        text = str(raw).strip().replace(",", ".").rstrip("%")
+        try:
+            value = float(text)
+        except ValueError:
+            return default
+        if value and abs(value) < 2:
+            value = (value - 1) * 100
+    value = max(low, min(high, value))
+    return f"{value:+.0f}%"
+
+
+def _hz(raw: str | int | float | None, default: str, low: int = -40, high: int = 40) -> str:
+    if raw is None or raw == "":
+        return default
+    if isinstance(raw, (int, float)):
+        value = float(raw)
+    else:
+        text = str(raw).strip().replace(",", ".").removesuffix("Hz").strip()
+        try:
+            value = float(text)
+        except ValueError:
+            return default
+    value = max(low, min(high, value))
+    return f"{value:+.0f}Hz"
+
+
+async def synthesize_speech(text: str, **kwargs) -> tuple[bytes, dict[str, str]]:
+    """Single entrypoint for every call line and the voice test button.
+
+    The phrase is handed over untouched: no phonetic rewrites, no syllable or
+    sentence slicing, no SSML and no `+` stripping.
+    """
+    return await synthesize(text, **kwargs)
+
+
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def clean_text(raw: str) -> str:
+    """Strip control characters only; the spoken phrase stays whole."""
+    text = _CONTROL_RE.sub("", str(raw or "")).strip()
+    if not text:
+        raise TtsInputError("Пустой текст для озвучки")
+    return text
+
+
+def _cache_get(key: tuple[str, ...]) -> tuple[bytes, str] | None:
+    data = _cache.get(key)
+    if data is not None:
+        _cache.move_to_end(key)
+    return data
+
+
+def _cache_put(key: tuple[str, ...], data: bytes, mime: str) -> None:
+    _cache[key] = (data, mime)
+    _cache.move_to_end(key)
+    while len(_cache) > _CACHE_LIMIT:
+        _cache.popitem(last=False)
+
+
+def _pack(wav: bytes, speed: float, provider: str, model: str) -> tuple[bytes, str]:
+    mp3 = _to_mp3(wav, speed)
+    if mp3:
+        return mp3, "audio/mpeg"
+    return wav, "audio/wav"
+
+
+def _ru_edge_voice(preset: dict[str, str]) -> str:
+    return str(
+        preset.get("edge")
+        or ("ru-RU-SvetlanaNeural" if preset.get("gender") == "female" else "ru-RU-DmitryNeural")
+    )
+
+
+async def _russian_speech(text: str, preset: dict[str, str]) -> tuple[bytes, str, str]:
+    """RU: ElevenLabs first, then Fish Audio clone, then edge-tts +10%."""
+    edge_voice = _ru_edge_voice(preset)
+    try:
+        mp3 = await _elevenlabs_speech(text, preset)
+        log.info("ru elevenlabs voice=%s chars=%s", ELEVENLABS_VOICES.get("female" if preset.get("gender") == "female" else "male"), len(text))
+        return mp3, "audio/mpeg", "elevenlabs"
+    except Exception as exc:  # noqa: BLE001 - keep the local/network reserves alive
+        log.warning("ru elevenlabs failed (%s), trying next engine", type(exc).__name__)
+    if os.getenv("FISH_API_KEY", "").strip() and MY_VOICE_PATH.is_file():
+        try:
+            mp3 = await _fish_speech(text)
+            log.info("ru fish clone voice chars=%s", len(text))
+            return mp3, "audio/mpeg", "fish-audio"
+        except Exception as exc:  # noqa: BLE001 - edge-tts stays the reserve
+            log.warning("ru fish failed (%s), using edge-tts", type(exc).__name__)
+    try:
+        mp3 = await _edge_speech_rate(text, edge_voice, RU_RATE)
+        return mp3, "audio/mpeg", "edge-tts"
+    except Exception as exc:  # noqa: BLE001 - no Russian engine left
+        log.warning("ru edge-tts failed (%s), no Russian voice available", type(exc).__name__)
+        raise TtsUnavailable("Русский голос временно недоступен") from exc
+
+
+async def _english_speech(text: str, preset: dict[str, str], speed: float) -> tuple[bytes, str, str]:
+    """EN: ElevenLabs first, then local Kokoro-ONNX, then free edge-tts."""
+    voice_id = str(preset.get("id") or "am_michael")
+    try:
+        mp3 = await _elevenlabs_speech(text, preset)
+        log.info("en elevenlabs chars=%s", len(text))
+        return mp3, "audio/mpeg", "elevenlabs"
+    except Exception as exc:  # noqa: BLE001 - Kokoro is the local reserve
+        log.warning("en elevenlabs failed (%s), trying next engine", type(exc).__name__)
+    if not _kokoro_gap_check():
+        try:
+            wav = await asyncio.to_thread(_kokoro_speech_sync, text, voice_id, speed)
+            audio, mime = await asyncio.to_thread(_pack, wav, 1.0, "kokoro", voice_id)
+            return audio, mime, "kokoro"
+        except Exception as exc:  # noqa: BLE001 - degrade to the free network voice
+            log.warning("kokoro failed (%s), falling back to edge-tts", type(exc).__name__)
+    edge_voice = str(preset.get("edge") or KOKORO_EN_VOICES.get(voice_id, {}).get("edge", EN_VOICE_IDS["male"]))
+    try:
+        mp3 = await _edge_speech(text, edge_voice, speed)
+        return mp3, "audio/mpeg", "edge-tts"
+    except Exception as exc:  # noqa: BLE001 - no English engine left
+        log.warning("edge-tts failed (%s), no English voice available", type(exc).__name__)
+        raise TtsUnavailable("Английский голос временно недоступен") from exc
+
+
+async def synthesize(
+    text: str,
+    *,
+    voice: str | None = None,
+    rate: str | int | float | None = None,
+    pitch: str | int | float | None = None,
+    lang: str = "ru",
+    speed: float | None = None,
+) -> tuple[bytes, dict[str, str]]:
+    """Return (audio bytes, meta). Raises TtsUnavailable / TtsInputError."""
+    spoken = clean_text(text)
+    preset = resolve_voice(voice, lang)
+    wanted = "en" if str(preset.get("lang") or "ru").startswith("en") else "ru"
+    if wanted == "ru":
+        rate_value = RU_RATE
+        pitch_value = "+0Hz"
+    else:
+        rate_value = _percent(rate, preset["rate"], -30, 60)
+        pitch_value = _hz(pitch, preset["pitch"])
+    speed_value = max(
+        MIN_SPEED,
+        min(MAX_SPEED, float(speed or (EN_SPEED if wanted == "en" else DEFAULT_SPEED))),
+    )
+
+    cache_key = ("local", wanted, preset.get("id", ""), f"{speed_value:.2f}", spoken)
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        audio, mime = cached
+        return audio, {
+            "voice": preset.get("id", ""),
+            "voice_key": preset["key"],
+            "rate": rate_value,
+            "pitch": pitch_value,
+            "speed": f"{speed_value:.2f}",
+            "cached": "1",
+            "provider": "cache",
+            "model": (
+                ELEVENLABS_MODEL if provider == "elevenlabs"
+                else _ru_edge_voice(preset) if wanted == "ru"
+                else preset.get("id", "")
+            ),
+            "mime": mime,
+        }
+
+    if wanted == "en":
+        audio, mime, provider = await _english_speech(spoken, preset, speed_value)
+        model = preset.get("id", "")
+    else:
+        audio, mime, provider = await _russian_speech(spoken, preset)
+        model = (
+            ELEVENLABS_MODEL if provider == "elevenlabs"
+            else _ru_edge_voice(preset) if provider == "edge-tts"
+            else provider
+        )
+
+    _cache_put(cache_key, audio, mime)
+    return audio, {
+        "voice": preset.get("id", ""),
+        "voice_key": preset["key"],
+        "rate": rate_value,
+        "pitch": pitch_value,
+        "speed": f"{speed_value:.2f}",
+        "cached": "0",
+        "provider": provider,
+        "model": model,
+        "mime": mime,
+    }
+
+
+def speak_style(rate: str, pitch: str) -> str:
+    return f"{rate}/{pitch}"
+
+
+async def warm_fillers(voices: tuple[str, ...] = ("eugene",)) -> None:
+    for key in voices:
+        for filler in FILLERS[:2]:
+            try:
+                await synthesize(filler, voice=key)
+            except Exception as exc:  # noqa: BLE001 - warm-up is optional
+                log.info("filler warm-up stopped for voice %s (%s)", key, type(exc).__name__)
+                break
+    log.info("filler warm-up finished (%s cached phrases)", len(_cache))
+
+
+async def preview_voice(
+    voice_key: str, speed: float | None = None, lang: str = "ru"
+) -> tuple[bytes, dict[str, str]]:
+    """Return a cached MP3 preview for a catalog voice (generate once)."""
+    wanted = "en" if str(lang or "ru").startswith("en") else "ru"
+    entry = catalog_entry(voice_key, wanted)
+    if entry is None:
+        raise TtsInputError("Голос не найден в каталоге")
+    key = str(entry.get("key") or voice_key)
+    speed_value = max(MIN_SPEED, min(MAX_SPEED, float(speed or DEFAULT_SPEED)))
+    target = preview_path(key, speed_value, wanted)
+    if target.is_file():
+        data = target.read_bytes()
+        if len(data) > 1024:
+            return data, {
+                "voice": key,
+                "voice_key": key,
+                "rate": "0%",
+                "pitch": "-2Hz",
+                "speed": f"{speed_value:.2f}",
+                "cached": "1",
+                "provider": "cache",
+                "model": "preview",
+                "mime": "audio/mpeg",
+            }
+    fallback_text = (
+        "Hi! I'm calling from AI Voice. How is your day going so far?"
+        if wanted == "en"
+        else "Здравствуйте! Это AI.Voice. Удобно две минуты?"
+    )
+    text = str(entry.get("preview_text") or "").strip() or fallback_text
+    audio, meta = await synthesize_speech(text, voice=key, lang=wanted, speed=speed_value)
+    if meta.get("mime") == "audio/mpeg":
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(audio)
+        except OSError as exc:
+            log.warning("preview cache write failed: %s", type(exc).__name__)
+    meta = {**meta, "cached": "0"}
+    return audio, meta
+
+
+def _voice_rows() -> list[dict[str, str]]:
+    """RU edge-tts voices + the Kokoro English voices for the picker."""
+    rows: list[dict[str, str]] = [
+        {
+            "key": key,
+            "id": voice["id"],
+            "label": voice["label"],
+            "gender": voice["gender"],
+            "lang": "ru",
+            "hint": voice["hint"],
+            "rate": voice["rate"],
+            "pitch": voice["pitch"],
+        }
+        for key, voice in _RU_VOICE_DEFS.items()
+    ]
+    rows.extend(
+        {
+            "key": voice_id,
+            "id": voice_id,
+            "label": meta["label"],
+            "gender": meta["gender"],
+            "lang": "en",
+            "hint": f"{meta['accent']} · {meta['hint']}",
+            "rate": "0%",
+            "pitch": "-2Hz",
+        }
+        for voice_id, meta in KOKORO_EN_VOICES.items()
+    )
+    return rows
+
+
+def catalog() -> dict[str, object]:
+    library = catalog_voices()
+    kokoro_gap = _kokoro_gap_check()
+    fish_ready = bool(os.getenv("FISH_API_KEY", "").strip()) and MY_VOICE_PATH.is_file()
+    return {
+        "voices": _voice_rows(),
+        "library": [
+            {
+                "key": item.get("key"),
+                "title": item.get("title"),
+                "description": item.get("description"),
+                "gender": item.get("gender"),
+                "lang": item.get("lang"),
+                "reference_id": item.get("reference_id"),
+                "provider": "edge-tts",
+                "tags": item.get("tags", []),
+                "task_count": item.get("task_count", 0),
+                "like_count": item.get("like_count", 0),
+                "sample_url": item.get("sample_url", ""),
+                "default": item.get("key") == catalog_default(str(item.get("lang") or "ru")),
+                "preview": preview_path(str(item.get("key")), DEFAULT_SPEED).is_file(),
+                "preview_url": f"/audio_previews/{preview_path(str(item.get('key')), DEFAULT_SPEED).name}",
+            }
+            for item in library
+        ],
+        "default": catalog_default("ru"),
+        "defaults": {"ru": catalog_default("ru"), "en": catalog_default("en")},
+        "speed": DEFAULT_SPEED,
+        "speed_en": EN_SPEED,
+        "speed_range": [MIN_SPEED, MAX_SPEED],
+        "fillers": list(FILLERS),
+        "engine": "elevenlabs-eleven_flash_v2_5 + kokoro-onnx-en",
+        "primary": "elevenlabs",
+        "fallback": "fish-audio/edge-tts ru-RU (RU) / kokoro-onnx + edge-tts en-US (EN)",
+        "elevenlabs_model": ELEVENLABS_MODEL,
+        "kokoro_ready": not kokoro_gap,
+        "kokoro_note": kokoro_gap,
+        "piper_ready": False,
+        "piper_note": "Piper is no longer used",
+        "ru_rate": RU_RATE,
+        "ru_voices": ["ru-RU-DmitryNeural", "ru-RU-SvetlanaNeural"],
+        "fish_clone_ready": fish_ready,
+        "instructions": TTS_INSTRUCTION,
+        "languages": ["ru", "en"],
+        "max_text": MAX_TEXT,
+        "available": edge_tts is not None,
+    }

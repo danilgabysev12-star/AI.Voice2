@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AI.Voice — интеллектуальная платформа многопоточных ИИ-продаж</title>
+  <meta name="description" content="AI.Voice — интеллектуальная платформа многопоточных ИИ-продаж. Живой нейроголос, до 5 одновременных линий, отчёты с ИИ-резюме. Тест-драйв 0 ₽, оплата по СБП.">
+  <meta name="theme-color" content="#08090C">
+  <meta name="color-scheme" content="dark">
+  <meta property="og:title" content="AI.Voice — многопоточные ИИ-продажи">
+  <meta property="og:description" content="Интеллектуальная платформа многопоточных ИИ-продаж: живые звонки, до 5 линий, аналитика и ИИ-резюме.">
+  <meta property="og:type" content="website">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/assets/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#tab-calls">Перейти к пульту звонков</a>
+  <div class="backdrop" aria-hidden="true">
+    <div class="glow glow-a"></div>
+    <div class="glow glow-b"></div>
+    <div class="grid-lines"></div>
+  </div>
+
+  <header class="site-header" id="siteHeader">
+    <a class="brand" href="#home" data-tab-link="home" aria-label="AI.Voice — на главную">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <defs>
+          <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#6366F1"></stop>
+            <stop offset="1" stop-color="#22D3EE"></stop>
+          </linearGradient>
+        </defs>
+        <rect width="40" height="40" rx="11" fill="url(#brandGrad)"></rect>
+        <path d="M10.5 21.5h3.2l2.3-6.4 3.3 12 2.9-9.1 2.1 3.5h3.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
+      </svg>
+      <span class="brand-text"><strong>AI.Voice</strong><em>multi-thread sales</em></span>
+    </a>
+
+    <nav class="app-tabs" aria-label="Разделы приложения">
+      <button type="button" class="tab-btn active" data-tab="home" role="tab" aria-selected="true">Тарифы и услуги</button>
+      <button type="button" class="tab-btn" data-tab="account" role="tab" aria-selected="false">Личный кабинет</button>
+      <button type="button" class="tab-btn" data-tab="reports" role="tab" aria-selected="false">Отчёты и ИИ-тренер</button>
+      <button type="button" class="tab-btn" data-tab="live" role="tab" aria-selected="false">Активные звонки</button>
+      <button type="button" class="tab-btn" data-tab="lines" role="tab" aria-selected="false">Свободные линии</button>
+      <button type="button" class="tab-btn hidden" id="vipTabBtn" data-tab="vip" role="tab" aria-selected="false">VIP-Студия</button>
+    </nav>
+
+    <div class="header-actions">
+      <div class="lang-switch" role="group" aria-label="Язык интерфейса / Interface language">
+        <button type="button" class="lang-btn active" data-lang="ru">RU</button>
+        <button type="button" class="lang-btn" data-lang="en">EN</button>
+      </div>
+      <button class="btn ghost sm" id="supportBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        Поддержка
+      </button>
+      <button class="btn primary sm" id="loginBtn" type="button">Войти</button>
+      <div class="user-chip hidden" id="userChip">
+        <button class="user-chip-btn" id="userChipBtn" type="button" aria-haspopup="menu" aria-expanded="false">
+          <span class="avatar" id="userAvatar">A</span>
+          <span class="user-name" id="userName">Гость</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <div class="user-menu glass hidden" id="userMenu" role="menu">
+          <div class="user-menu-head">
+            <span id="menuPhone">+7</span>
+            <span class="role-pill" id="menuRole">USER</span>
+          </div>
+          <button type="button" data-menu="home" role="menuitem">Тарифы и услуги</button>
+          <button type="button" data-menu="account" role="menuitem">Личный кабинет</button>
+          <button type="button" data-menu="reports" role="menuitem">Отчёты и ИИ-тренер</button>
+          <button type="button" data-menu="live" role="menuitem">Активные звонки</button>
+          <button type="button" data-menu="lines" role="menuitem">Свободные линии</button>
+          <button type="button" data-menu="orders" role="menuitem">Мои заказы</button>
+          <button type="button" data-menu="password" role="menuitem">Сменить пароль</button>
+          <button type="button" data-menu="vip" id="menuVip" class="hidden" role="menuitem">VIP-Студия</button>
+          <button type="button" data-menu="admin" id="menuAdmin" class="hidden" role="menuitem">Админ-панель</button>
+          <button type="button" data-menu="logout" role="menuitem" class="danger-text">Выйти</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="mobile-nav" aria-label="Мобильная навигация">
+    <button type="button" class="active" data-tab="home">Тарифы</button>
+    <button type="button" data-tab="account">Кабинет</button>
+    <button type="button" data-tab="reports">Отчёты</button>
+    <button type="button" data-tab="live">Live</button>
+    <button type="button" data-tab="lines">Линии</button>
+    <button type="button" class="hidden" id="mobileVipBtn" data-tab="vip">VIP</button>
+    <button type="button" id="mobileSupport">Поддержка</button>
+  </nav>
+
+  <main id="top">
+    <!-- ======================= СВОБОДНЫЕ ЛИНИИ ======================= -->
+    <section class="app-tab" id="tab-lines" role="tabpanel" aria-label="Свободные линии">
+      <div class="hero compact">
+        <div class="hero-copy">
+          <span class="pill" data-reveal><span class="live-dot"></span> AI.Voice · enterprise voice platform</span>
+          <h1 class="hero-title" data-reveal>AI<span class="dot">.</span>Voice</h1>
+          <p class="hero-slogan" aria-label="Интеллектуальная платформа многопоточных ИИ-продаж">
+            <span id="heroType"></span><span class="caret" aria-hidden="true"></span>
+          </p>
+          <p class="hero-lead" data-reveal>Живой человеческий голос, до 5 одновременных линий и живые субтитры. Загрузите номера, выберите стартовую фразу — и агент начнёт разговор.</p>
+          <div class="hero-cta" data-reveal>
+            <a href="#dialConsole" class="btn primary lg">Запустить обзвон</a>
+            <button type="button" class="btn ghost lg" id="heroVoiceBtn">Прослушать голос</button>
+          </div>
+          <ul class="hero-stats" data-reveal>
+            <li><strong>до 5</strong><span>линий одновременно</span></li>
+            <li><strong>250</strong><span>звонков в день на Premium</span></li>
+            <li><strong>24/7</strong><span>без выходных</span></li>
+          </ul>
+        </div>
+        <div class="hero-visual" data-reveal>
+          <div class="orb" aria-hidden="true"></div>
+          <div class="signal-card glass tilt-card">
+            <div class="signal-head">
+              <span class="signal-title"><span class="live-dot"></span> Линия 2 · live</span>
+              <span class="signal-time" id="heroTimer">00:42</span>
+            </div>
+            <div class="signal-transcript">
+              <div class="bubble ai">Здравствуйте! Это AI.Voice. Удобно две минуты?</div>
+              <div class="bubble user">Да, слушаю.</div>
+              <div class="bubble ai" id="heroBubble">Смотрите... я звоню клиентам, отвечаю на вопросы — и записываю на услугу.</div>
+            </div>
+            <div class="wave" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
+            <div class="signal-foot"><span>Polza AI · openai/gpt-4o-mini-tts</span><span class="pill tiny"><span class="live-dot"></span> live</span></div>
+          </div>
+          <div class="float-card glass fc-a"><span class="fc-k">Линий в тарифе</span><strong id="heroLines">1</strong></div>
+          <div class="float-card glass fc-b"><span class="fc-k">Модель</span><strong>DeepSeek</strong></div>
+        </div>
+      </div>
+
+      <div class="console glass" id="dialConsole">
+        <div class="console-head">
+          <div>
+            <span class="eyebrow">Пульт звонков</span>
+            <h2>Номера, стартовая фраза и живые линии</h2>
+          </div>
+          <span class="pill tiny" id="lineLimitNote">Войдите, чтобы увидеть лимит линий</span>
+        </div>
+
+        <div class="tz-guard">
+          <div class="field">
+            <label for="regionSelect">Защита по часовым поясам РФ</label>
+            <select id="regionSelect" class="select">
+              <option value="3">Москва / МСК (UTC+3)</option>
+              <option value="4">Самара (UTC+4)</option>
+              <option value="5">Екатеринбург (UTC+5)</option>
+              <option value="6">Омск (UTC+6)</option>
+              <option value="7">Красноярск (UTC+7)</option>
+              <option value="8">Иркутск (UTC+8)</option>
+              <option value="9" selected>Якутск (UTC+9)</option>
+              <option value="10">Владивосток (UTC+10)</option>
+              <option value="11">Магадан (UTC+11)</option>
+              <option value="12">Камчатка (UTC+12)</option>
+            </select>
+          </div>
+          <p class="tz-warning" id="tzWarning">Проверяем местное время…</p>
+        </div>
+
+        <div class="console-grid">
+          <div class="field span-2">
+            <label for="numbersInput">Номера для обзвона — один номер или список столбиком</label>
+            <textarea id="numbersInput" rows="4" maxlength="4000" placeholder="+7 924 162-83-05&#10;+7 900 123-45-67&#10;8 914 000-11-22"></textarea>
+            <div class="field-row">
+              <label class="btn ghost sm file-btn" for="numbersFile">Загрузить список (.txt / .csv)</label>
+              <input id="numbersFile" type="file" accept=".txt,.csv,text/plain,text/csv" class="hidden">
+              <span class="field-hint" id="numbersHint">Каждый номер с новой строки. Дубликаты убираются автоматически.</span>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="callOpening">Стартовая фраза / шаблон начала звонка</label>
+            <div class="opening-presets" id="openingPresets" aria-label="Пресеты стартовой фразы"></div>
+            <textarea id="callOpening" maxlength="400" rows="4" placeholder="С этой фразы агент начнёт звонок. Можно вписать свой текст."></textarea>
+          </div>
+
+          <div class="field">
+            <label for="voiceSelect">Голос</label>
+            <select id="voiceSelect" class="select">
+              <option value="dmitry">Дмитрий · мужской (onyx)</option>
+              <option value="svetlana">Светлана · женский (nova)</option>
+            </select>
+            <div class="voice-grid compact-grid">
+              <div class="field">
+                <label for="voiceRate">Темп <output id="voiceRateOut">-3%</output></label>
+                <input id="voiceRate" class="range" type="range" min="-10" max="25" step="1" value="-3">
+              </div>
+              <div class="field">
+                <label for="voicePitch">Тон <output id="voicePitchOut">-2 Гц</output></label>
+                <input id="voicePitch" class="range" type="range" min="-20" max="20" step="1" value="-2">
+              </div>
+              <div class="field">
+                <label for="voiceSpeed">Скорость <output id="voiceSpeedOut">1.12x</output></label>
+                <input id="voiceSpeed" class="range" type="range" min="1" max="1.45" step="0.05" value="1.12">
+              </div>
+            </div>
+            <div class="voice-library" id="voiceLibrary" aria-label="Библиотека голосов"></div>
+            <div class="voice-test">
+              <button class="btn ghost sm" type="button" id="voicePreviewBtn">▶ Послушать голос</button>
+              <button class="btn ghost sm" type="button" id="voiceTestBtn">🔊 Прослушать голос</button>
+              <p class="field-hint" id="voiceTestNote">Звук синтезируется на сервере: Polza AI, живой нейроголос. Браузерный робот не используется.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="console-actions">
+          <button class="btn primary lg" type="button" id="startDialBtn">Начать обзвон</button>
+          <button class="btn ghost lg" type="button" id="demoStressBtn">🚀 Демо-стресс-тест: запустить 5 линий сразу</button>
+          <button class="btn danger" type="button" id="stopDialBtn" disabled>Сбросить все линии</button>
+          <label class="switch-label"><input type="checkbox" id="ttsToggle" checked> Озвучивать эфир</label>
+          <span class="field-hint" id="dialSummary">Готов к запуску.</span>
+        </div>
+        <div class="demo-stress glass hidden" id="demoStressResult" aria-live="polite"></div>
+
+        <div class="call-lock hidden" id="callLock">
+          <div class="lock-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 10V7a4 4 0 1 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          </div>
+          <h3>Войдите, чтобы запустить обзвон</h3>
+          <p>После входа доступен тест-драйв: один звонок, одна линия, строго один раз на номер.</p>
+          <button class="btn primary" type="button" data-open-auth="register">Создать аккаунт</button>
+        </div>
+
+        <div class="lines-head">
+          <h3>Активные линии</h3>
+          <span class="muted small" id="linesStatus">Линии свободны</span>
+        </div>
+        <div class="lines-grid" id="linesGrid" aria-live="polite"></div>
+        <p class="call-footnote">Микрофон — Chrome/Edge. Перебейте агента голосом или сообщением: озвучка выбранной линии остановится мгновенно. Звук идёт только с линии, где нажато «Слушать эфир».</p>
+      </div>
+    </section>
+
+    <!-- ======================= ЛИЧНЫЙ КАБИНЕТ ======================= -->
+    <section class="app-tab" id="tab-account" role="tabpanel" aria-label="Личный кабинет">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Аккаунт AI.Voice</span>
+          <h2>Личный кабинет и <span class="muted">доступ</span></h2>
+        </div>
+        <p class="section-sub">Тариф, остаток звонков, база знаний компании и безопасность аккаунта. Для SUPER_ADMIN — пароль дня и управление голосами.</p>
+      </div>
+
+      <div class="account-grid">
+        <div class="glass account-card">
+          <span class="eyebrow">Аккаунт</span>
+          <div class="account-row"><span>Телефон</span><strong id="accountPhone">—</strong></div>
+          <div class="account-row"><span>Роль</span><strong id="accountRole">—</strong></div>
+          <div class="account-row"><span>Тариф</span><strong id="accountPlan">—</strong></div>
+          <div class="account-row"><span>Остаток звонков на сегодня</span><strong id="accountCallsLeft">—</strong></div>
+          <div class="account-row"><span>Активных линий</span><strong id="accountLines">—</strong></div>
+          <button class="btn ghost sm w-full" type="button" id="accountChangePassword">Сменить пароль</button>
+        </div>
+
+        <div class="glass account-card">
+          <span class="eyebrow">Безопасность</span>
+          <p class="muted small">Пароль меняется автоматически каждые 24 часа в 00:00 и хранится в файлах проекта.</p>
+          <div class="account-row"><span>Последняя смена</span><strong id="accountPasswordUpdated">—</strong></div>
+          <button class="btn ghost sm w-full" type="button" id="refreshCurrentPassword">Показать текущий пароль</button>
+          <p class="field-hint" id="accountPasswordStatus"></p>
+        </div>
+
+        <div class="glass account-card hidden" id="currentPasswordCard">
+          <span class="eyebrow">Текущий пароль дня</span>
+          <code class="password-day" id="currentPasswordValue">—</code>
+          <p class="field-hint" id="currentPasswordMeta">Доступно только SUPER_ADMIN 79241628305.</p>
+          <div class="field-row">
+            <button class="btn ghost sm" type="button" id="copyCurrentPassword">Скопировать</button>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="glass account-card voice-library-card">
+        <div class="side-card-head"><h3>Лучшие голоса AI.Voice</h3><span class="muted small">4 живых голоса · превью кэшируется</span></div>
+        <p class="field-hint">Выберите голос: Евгений или Ксения для русского, Michael или Heart для английского.</p>
+        <div class="voice-library" id="voiceLibraryAccount" aria-label="Библиотека голосов"></div>
+        <div class="field-row">
+          <button class="btn primary sm" type="button" id="accountVoicePreview">▶ Послушать выбранный голос</button>          <span class="field-hint" id="accountVoiceStatus"></span>
+        </div>
+      </div>
+
+      <div class="reports-columns">
+        <div class="glass report-card">
+          <div class="side-card-head"><h3>База знаний о компании</h3><span class="muted small">используется ИИ-агентами</span></div>          <p class="field-hint">Опишите услуги, цены, преимущества, город и частые вопросы. Агент будет опираться на этот текст в звонках.</p>
+          <textarea id="knowledgeInput" rows="8" maxlength="4000" placeholder="Например: мы стоматология в Якутске, работаем с 2015 года, имплантация под ключ — от 45 000 ₽..."></textarea>
+          <div class="field-row">
+            <button class="btn primary sm" type="button" id="saveKnowledge">Сохранить базу знаний</button>
+            <span class="field-hint" id="knowledgeStatus"></span>
+          </div>
+        </div>
+
+        <div class="glass report-card" id="ordersCard">
+          <div class="side-card-head"><span class="eyebrow">Мои заказы</span><button class="link-btn" type="button" id="ordersRefresh">обновить</button></div>
+          <div class="orders-list" id="ordersList"><p class="muted small">Пока нет заказов.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= АКТИВНЫЕ ЗВОНКИ ======================= -->
+    <section class="app-tab" id="tab-live" role="tabpanel" aria-label="Активные звонки">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Live-монитор</span>
+          <h2>Активные звонки и <span class="muted">перехват</span></h2>
+        </div>
+        <p class="section-sub">Живые субтитры, таймер и статус каждой линии. «Слушать эфир» включает звук только выбранной линии, «Перехватить разговор» останавливает ИИ.</p>
+      </div>
+      <div class="glass live-summary">
+        <span class="pill"><span class="live-dot"></span> <span id="liveCount">0 активных</span></span>
+        <span class="field-hint" id="liveHint">Запустите обзвон на странице «Свободные линии».</span>
+        <button class="btn ghost sm" type="button" data-tab-link="lines">Перейти к линиям</button>
+      </div>
+      <div class="lines-grid live-grid" id="liveGrid" aria-live="polite">
+        <p class="muted small">Пока нет активных звонков.</p>
+      </div>
+
+      <div class="glass report-card followup-card">
+        <div class="side-card-head">
+          <h3>Авто-дожим в мессенджер</h3>
+          <span class="muted small">карточка КП при согласии клиента</span>
+        </div>
+        <p class="field-hint">Выберите линию с согласием клиента и нажмите «Подготовить КП» — DeepSeek соберёт короткое сообщение для WhatsApp/Telegram.</p>
+        <div class="field-row">
+          <button class="btn primary sm" type="button" id="followupBtn">Подготовить КП</button>
+          <button class="btn ghost sm" type="button" id="copyFollowup">Скопировать текст</button>
+          <span class="field-hint" id="followupStatus"></span>
+        </div>
+        <pre class="followup-text" id="followupText">Текст КП появится здесь.</pre>
+      </div>
+    </section>
+
+    <!-- ======================= ОТЧЁТЫ И ИИ-ТРЕНЕР ======================= -->
+    <section class="app-tab" id="tab-reports" role="tabpanel" aria-label="Отчёты и ИИ-тренер">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Отчёты AI.Voice</span>
+          <h2>Звонки, метрики и <span class="muted">ИИ-тренер</span></h2>
+        </div>
+        <p class="section-sub">Все звонки сохраняются в базе. Нажмите на строку — откроется полная расшифровка и краткое резюме от DeepSeek V4.1 Flash.</p>
+      </div>
+
+      <div class="report-metrics" id="reportMetrics" aria-live="polite">
+        <div class="metric-card glass"><span>Всего звонков</span><strong id="metricTotal">—</strong></div>
+        <div class="metric-card glass"><span>Средняя длительность</span><strong id="metricAvg">—</strong></div>
+        <div class="metric-card glass"><span>Конверсия в лид</span><strong id="metricSuccess">—</strong></div>
+        <div class="metric-card glass"><span>🔥 Горячих лидов</span><strong id="metricHot">—</strong></div>
+        <div class="metric-card glass"><span>Остаток звонков на сегодня</span><strong id="metricLeft">—</strong></div>
+      </div>
+
+      <div class="glass report-card chart-card">
+        <div class="side-card-head">
+          <h3>Динамика звонков и конверсия в горячие лиды</h3>
+          <span class="muted small">последние 14 дней · SVG</span>
+        </div>
+        <div class="trend-chart" id="trendChart" role="img" aria-label="График звонков по дням"></div>
+        <div class="trend-legend">
+          <span><i class="dot total"></i> Звонки</span>
+          <span><i class="dot hot"></i> Горячие лиды</span>
+          <span><i class="dot conv"></i> Конверсия, %</span>
+        </div>
+      </div>
+
+      <div class="glass report-card hidden" id="notificationsCard">
+        <div class="side-card-head">
+          <h3>🔔 Требуют человека / перезвон</h3>
+          <span class="muted small" id="notificationsCount"></span>
+        </div>
+        <p class="field-hint">ИИ не выдумывал ответ, а включил fallback и передал звонок старшему менеджеру.</p>
+        <div class="notifications-list" id="notificationsList"></div>
+      </div>
+
+      <div class="glass report-card">
+        <div class="report-toolbar">
+          <div class="filter-chips" id="outcomeFilters">
+            <button type="button" class="active" data-outcome="all">Все</button>
+            <button type="button" data-outcome="lead">Успешно — Лид</button>
+            <button type="button" data-outcome="callback">Перезвонить</button>
+            <button type="button" data-outcome="refusal">Отказ</button>
+            <button type="button" data-outcome="no_answer">Недозвон</button>
+          </div>
+          <div class="filter-chips tag-filters" id="tagFilters">
+            <button type="button" class="active" data-tag="all">Все теги</button>
+            <button type="button" data-tag="hot">🔥 Горячий</button>
+            <button type="button" data-tag="callback">⏳ Перезвонить</button>
+            <button type="button" data-tag="refusal">❌ Отказ</button>
+          </div>
+          <div class="report-actions">
+            <button class="btn ghost sm" type="button" id="reportsRefresh">Обновить</button>
+            <button class="btn ghost sm" type="button" id="exportCsv">Скачать CSV</button>
+            <button class="btn primary sm" type="button" id="exportPdf">Скачать PDF-отчёт</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="calls-table">
+            <thead><tr><th>Дата</th><th>Номер</th><th>Длительность</th><th>Результат</th><th>Теги</th><th>ИИ-резюме</th></tr></thead>
+            <tbody id="callsTable"><tr><td colspan="6" class="muted">Войдите, чтобы увидеть журнал звонков.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="glass report-card ab-card">
+        <div class="side-card-head">
+          <h3>A/B-тест стартового скрипта</h3>
+          <span class="muted small" id="abWinner">распределение 50/50</span>
+        </div>
+        <div class="ab-grid">
+          <div class="field">
+            <label for="abScriptA">Скрипт А</label>
+            <textarea id="abScriptA" rows="3" maxlength="400" placeholder="Первый вариант приветствия"></textarea>
+          </div>
+          <div class="field">
+            <label for="abScriptB">Скрипт Б</label>
+            <textarea id="abScriptB" rows="3" maxlength="400" placeholder="Второй вариант приветствия"></textarea>
+          </div>
+        </div>
+        <div class="field-row">
+          <label class="switch-label"><input type="checkbox" id="abEnabled" checked> Включить A/B</label>
+          <button class="btn primary sm" type="button" id="saveAb">Сохранить скрипты</button>
+          <span class="field-hint" id="abStats">—</span>
+        </div>
+      </div>
+
+      <div class="glass report-card trainer-card">
+        <div class="side-card-head">
+          <h3>ИИ-тренер по продажам</h3>
+          <span class="muted small">причины отказов и готовые фразы</span>
+        </div>
+        <p class="field-hint">DeepSeek разберёт отказы и перезвоны, покажет причины и подскажет, что говорить в следующий раз.</p>
+        <div class="field-row">
+          <button class="btn primary sm" type="button" id="trainerBtn">Проанализировать отказы</button>
+          <span class="field-hint" id="trainerMeta"></span>
+        </div>
+        <pre class="trainer-text" id="trainerResult">Нажмите «Проанализировать отказы» — тренер соберёт выводы из журнала звонков.</pre>
+      </div>
+
+      <div class="admin-wrap hidden" id="admin">
+        <div class="section-head">
+          <div><span class="eyebrow">SUPER_ADMIN</span><h2>Админ-панель <span class="muted">AI.Voice</span></h2></div>
+          <p class="section-sub">Оплаты по СБП, промпты, пароль VIP-аккаунта и здоровье модели.</p>
+        </div>
+        <div class="admin-grid" id="adminStats"></div>
+        <div class="glass admin-card model-panel">
+          <div class="side-card-head"><h3>Основная модель · DeepSeek V4.1 Flash</h3><button class="link-btn" type="button" id="modelHealthRefresh">обновить</button></div>
+          <div class="model-health" id="modelHealth"><p class="muted small">Загрузка…</p></div>
+        </div>
+        <div class="admin-columns">
+          <div class="glass admin-card">
+            <div class="side-card-head"><h3>Заявки на оплату</h3><button class="link-btn" type="button" id="adminOrdersRefresh">обновить</button></div>
+            <div class="admin-orders" id="adminOrders"><p class="muted small">Загрузка…</p></div>
+          </div>
+          <div class="glass admin-card">
+            <h3>Промпты ИИ</h3>
+            <form id="promptForm">
+              <label for="supportPrompt">Поддержка 24/7</label>
+              <textarea id="supportPrompt" rows="7" maxlength="6000" spellcheck="false"></textarea>
+              <label for="callPrompt">Голосовой менеджер</label>
+              <textarea id="callPrompt" rows="7" maxlength="6000" spellcheck="false"></textarea>
+              <button class="btn primary" type="submit">Сохранить промпты</button>
+            </form>
+          </div>
+        </div>
+        <div class="admin-columns">
+          <div class="glass admin-card">
+            <h3>Пароль VIP-аккаунта</h3>
+            <p class="muted small">Автоматическая смена каждые 24 часа в 00:00. Новый пароль пишется в <code>current_admin_pass.txt</code> и отправляется в Telegram (если настроен).</p>
+            <p class="field-hint" id="passwordStatusInfo">Проверяем статус…</p>
+            <button class="btn ghost" type="button" id="adminChangePassword">Сменить пароль вручную</button>
+            <p class="form-hint hidden" id="passwordResult" role="status"></p>
+          </div>
+          <div class="glass admin-card">
+            <h3>Аудит и безопасность</h3>
+            <p class="muted small">JWT + проверка роли в БД, bcrypt, CSP, rate-limit. Пароль VIP-аккаунта никогда не хранится в открытом виде в базе.</p>
+            <p class="field-hint">Ключи Polza AI и Telegram-бота хранятся только в <code>.env</code> на сервере.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= ГЛАВНАЯ: ТАРИФЫ И УСЛУГИ ======================= -->
+    <section class="app-tab active" id="tab-home" role="tabpanel" aria-label="Тарифы и услуги">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Каталог AI.Voice</span>
+          <h2>Тарифы и дополнительные услуги</h2>
+        </div>
+        <p class="section-sub">Оплата по СБП на номер <strong id="sbpInline">+7 924 162-83-05</strong>. Заявку подтверждает администратор. Тест-драйв — 0 ₽, строго 1 раз на номер.</p>
+      </div>
+      <div class="service-grid" id="serviceGrid" aria-live="polite">
+        <div class="skeleton-card glass"></div>
+        <div class="skeleton-card glass"></div>
+        <div class="skeleton-card glass"></div>
+      </div>
+      <p class="section-note">Шаблонные макеты и тексты — без рабочего функционала. Количество выбирается от 1 до 25 шт. в отдельном окне оформления.</p>
+
+      <section class="section mockup-section" id="mockup">
+        <div class="section-head">
+          <div><span class="eyebrow">Шаблонные макеты</span><h2>Демо-макет за 10 секунд</h2></div>
+          <p class="section-sub">Соберите визуальный шаблон, чтобы показать идею. Без рабочего функционала, домена и приёма заявок.</p>
+        </div>
+        <div class="mockup-layout">
+          <form class="mockup-form glass" id="mockupForm">
+            <label for="mockupName">Название бизнеса</label>
+            <input id="mockupName" name="business_name" type="text" maxlength="60" placeholder="Например, «АвтоПлюс»" required>
+            <label for="mockupNiche">Сфера</label>
+            <select id="mockupNiche" name="niche">
+              <option value="auto">Автосервис</option>
+              <option value="beauty">Студия красоты</option>
+              <option value="dental">Стоматология</option>
+              <option value="repair">Ремонт квартир</option>
+              <option value="food">Доставка еды</option>
+              <option value="b2b">B2B-услуги</option>
+            </select>
+            <label for="mockupAccent">Акцентный цвет</label>
+            <div class="color-row">
+              <input id="mockupAccent" name="accent" type="color" value="#6366F1" aria-label="Акцентный цвет">
+              <span class="muted small">Подберём под ваш бренд</span>
+            </div>
+            <button class="btn primary w-full" type="submit" id="mockupGenerate">Сгенерировать демо-макет</button>
+            <p class="form-hint">Только визуальный шаблон: формы не отправляются, домен и приём заявок не подключаются.</p>
+          </form>
+          <div class="mockup-preview glass">
+            <div class="preview-banner" role="note"><strong>Демо-макет.</strong> Визуальный шаблон без рабочего функционала.</div>
+            <div class="preview-frame" id="previewFrame">
+              <div class="preview-empty">
+                <div class="preview-empty-mark">A.</div>
+                <p>Здесь появится предпросмотр. Слева укажите бизнес и нажмите «Сгенерировать».</p>
+                <span>Только шаблон · без рабочего кода</span>
+              </div>
+            </div>
+            <div class="preview-foot"><span id="previewTitle">Предпросмотр макета</span><span class="muted small">Без функционала · без выгрузки</span></div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ======================= VIP-СТУДИЯ ======================= -->
+    <section class="app-tab" id="tab-vip" role="tabpanel" aria-label="VIP-Студия">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Закрытый доступ · 79241628305</span>
+          <h2>VIP-Студия <span class="muted">безлимит</span></h2>
+        </div>
+        <p class="section-sub">Бесплатная безлимитная генерация шаблонных макетов и полноценных сайтов/лендингов на DeepSeek V4.1 Flash. Доступ проверяется по JWT и номеру владельца.</p>
+      </div>
+      <div class="vip-layout">
+        <form class="glass vip-form" id="vipForm">
+          <div class="field">
+            <label for="vipKind">Что генерируем</label>
+            <select id="vipKind" class="select">
+              <option value="site">Полноценный сайт / лендинг</option>
+              <option value="mockup">Шаблонный демо-макет</option>
+            </select>
+          </div>
+          <div class="field"><label for="vipName">Бизнес / проект</label><input id="vipName" type="text" maxlength="80" placeholder="Например, «Северный Кофе»" required></div>
+          <div class="two-cols">
+            <div class="field">
+              <label for="vipNiche">Сфера</label>
+              <select id="vipNiche" class="select">
+                <option value="auto">Автосервис</option>
+                <option value="beauty">Студия красоты</option>
+                <option value="dental">Стоматология</option>
+                <option value="repair">Ремонт квартир</option>
+                <option value="food">Доставка еды</option>
+                <option value="b2b" selected>B2B-услуги</option>
+              </select>
+            </div>
+            <div class="field"><label for="vipAccent">Акцент</label><input id="vipAccent" type="color" value="#6366F1"></div>
+          </div>
+          <div class="field"><label for="vipBrief">Бриф (что важно показать)</label><textarea id="vipBrief" rows="5" maxlength="2000" placeholder="Город, услуги, цены, преимущества, целевая аудитория, стиль..."></textarea></div>
+          <button class="btn primary w-full" type="submit" id="vipGenerate">Сгенерировать бесплатно</button>
+          <p class="field-hint" id="vipStatus">Безлимитно · модель DeepSeek V4.1 Flash · только для SUPER_ADMIN 79241628305.</p>
+        </form>
+        <div class="glass vip-preview">
+          <div class="side-card-head"><h3>Предпросмотр</h3><span class="pill tiny" id="vipSource">VIP</span></div>
+          <div class="preview-frame vip-frame" id="vipPreview">
+            <div class="preview-empty"><div class="preview-empty-mark">A.</div><p>Здесь появится сгенерированный сайт или макет.</p></div>
+          </div>
+          <p class="field-hint" id="vipNote">Предпросмотр в песочнице: скрипты не выполняются.</p>
+        </div>
+      </div>
+      <div class="glass report-card">
+        <div class="side-card-head"><h3>Мои VIP-проекты</h3><button class="link-btn" type="button" id="vipRefresh">обновить</button></div>
+        <div class="vip-projects" id="vipProjects"><p class="muted small">Пока нет проектов.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-text"><strong>AI.Voice</strong><em>multi-thread sales</em></span>
+        <p>Интеллектуальная платформа многопоточных ИИ-продаж.</p>
+      </div>
+      <div class="footer-links">
+        <button type="button" data-tab-link="home">Тарифы</button>
+        <button type="button" data-tab-link="lines">Свободные линии</button>
+        <button type="button" data-tab-link="reports">Отчёты</button>
+        <button type="button" id="footerSupport">Поддержка</button>
+      </div>
+      <div class="footer-downloads">
+        <a class="download-link" href="/download/windows">Скачать для Windows (.exe)</a>
+        <a class="download-link" href="/download/android">Скачать для Android (.apk)</a>
+      </div>
+      <div class="footer-meta">
+        <span>© 2026 AI.Voice</span>
+        <span>Оплата по СБП · +7 924 162-83-05</span>
+        <span class="secure-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> Защищённое соединение</span>
+      </div>
+    </div>
+  </footer>
+
+  <button class="support-fab" id="supportFab" type="button" aria-label="Открыть поддержку AI.Voice 24/7">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 11h.01M12 11h.01M16 11h.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    <span>Поддержка</span>
+  </button>
+
+  <aside class="support-panel glass hidden" id="supportPanel" role="dialog" aria-modal="false" aria-label="Поддержка AI.Voice 24/7">
+    <header class="support-head">
+      <div><strong>Поддержка AI.Voice 24/7 <span class="live-dot"></span></strong><span>24/7 · отвечает ИИ · по-русски</span></div>
+      <button class="icon-btn" id="supportClose" type="button" aria-label="Закрыть поддержку">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <div class="support-messages" id="supportMessages" aria-live="polite">
+      <div class="bubble ai">Здравствуйте! Я поддержка AI.Voice 24/7. Подскажу по тарифам, линиям, шаблонным макетам, 2ГИС, оплате по СБП и тест-драйву.</div>
+    </div>
+    <div class="quick-chips" id="supportChips">
+      <button type="button">Тарифы и цены</button>
+      <button type="button">Как оплатить по СБП?</button>
+      <button type="button">Сколько линий доступно?</button>
+      <button type="button">Шаблонные макеты</button>
+    </div>
+    <form class="support-form" id="supportForm" autocomplete="off">
+      <input id="supportInput" type="text" maxlength="2000" placeholder="Ваш вопрос…" aria-label="Вопрос в поддержку">
+      <button class="btn primary" type="submit" aria-label="Отправить">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-4 16-4-6-8-2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      </button>
+    </form>
+    <p class="support-note">ИИ может ошибаться. Сложные вопросы — поддержка AI.Voice.</p>
+  </aside>
+
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="modal glass">
+      <button class="modal-close" type="button" data-close-modal="authModal" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <div class="auth-head">
+        <span class="eyebrow">AI.Voice account</span>
+        <h2 id="authTitle">Вход в AI.Voice</h2>
+        <p>Один аккаунт для Windows, Android и браузера.</p>
+      </div>
+      <div class="auth-tabs" role="tablist" aria-label="Вход или регистрация">
+        <button type="button" class="active" data-auth-tab="login" role="tab" aria-selected="true">Войти</button>
+        <button type="button" data-auth-tab="register" role="tab" aria-selected="false">Регистрация</button>
+      </div>
+      <form id="authForm" novalidate>
+        <label for="authPhone">Номер телефона</label>
+        <input id="authPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 924 000-00-00" required>
+        <label for="authPassword">Пароль</label>
+        <input id="authPassword" name="password" type="password" autocomplete="current-password" placeholder="Минимум 8 символов, буквы и цифры" minlength="8" maxlength="72" required>
+        <div id="registerNameRow" class="hidden">
+          <label for="authName">Имя (необязательно)</label>
+          <input id="authName" name="display_name" type="text" maxlength="40" autocomplete="name" placeholder="Как к вам обращаться">
+        </div>
+        <p class="form-error hidden" id="authError" role="alert"></p>
+        <button class="btn primary w-full" type="submit" id="authSubmit">Войти</button>
+        <p class="auth-legal">Продолжая, вы соглашаетесь с правилами сервиса. Пароль хранится только в виде bcrypt-хэша.</p>
+      </form>
+      <div id="verifyStep" class="hidden">
+        <h3 class="verify-title">Введите код из 6 цифр</h3>
+        <p class="form-hint" id="verifyHint">Запрашиваем код…</p>
+        <a class="btn primary w-full hidden" id="telegramLink" href="#" target="_blank" rel="noopener noreferrer">Получить код в Telegram</a>
+        <label for="verifyCode">Код подтверждения</label>
+        <input id="verifyCode" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" placeholder="000000">
+        <p class="form-error hidden" id="verifyError" role="alert"></p>
+        <button class="btn primary w-full" type="button" id="verifySubmit">Подтвердить номер</button>
+        <div class="verify-actions">
+          <button class="link-btn" type="button" id="verifyResend">Отправить код ещё раз</button>
+          <button class="link-btn" type="button" id="verifyBack">Изменить номер</button>
+        </div>
+      </div>
+      <div class="auth-demo-hint"><span>Тест-драйв — 0 ₽ · 1 звонок · 1 линия · строго 1 раз на номер</span></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="passwordModal" role="dialog" aria-modal="true" aria-labelledby="passwordTitle">
+    <div class="modal glass">
+      <button class="modal-close" type="button" data-close-modal="passwordModal" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <div class="auth-head"><span class="eyebrow">Безопасность</span><h2 id="passwordTitle">Сменить пароль</h2><p>Новый пароль для входа в AI.Voice.</p></div>
+      <form id="passwordForm">
+        <label for="newPassword">Новый пароль</label>
+        <input id="newPassword" name="new_password" type="password" autocomplete="new-password" minlength="6" maxlength="72" placeholder="Минимум 6 символов" required>
+        <label for="confirmPassword">Повторите пароль</label>
+        <input id="confirmPassword" name="confirm_password" type="password" autocomplete="new-password" minlength="6" maxlength="72" placeholder="Ещё раз" required>
+        <p class="form-error hidden" id="passwordError" role="alert"></p>
+        <p class="form-hint hidden" id="passwordStatus" role="status"></p>
+        <button class="btn primary w-full" type="submit" id="passwordSubmit">Сохранить</button>
+      </form>
+      <p class="form-hint">После смены пароля остальные сессии будут завершены.</p>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="orderModal" role="dialog" aria-modal="true" aria-labelledby="orderTitle">
+    <div class="modal order-modal glass">
+      <button class="modal-close" type="button" data-close-modal="orderModal" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <div id="orderStep1">
+        <div class="order-head">
+          <span class="eyebrow">Оформление · СБП</span>
+          <h2 id="orderTitle">Выберите количество</h2>
+          <p id="orderServiceName">—</p>
+        </div>
+        <div class="order-qty" id="orderQtyWrap">
+          <div class="order-qty-top"><span>Количество</span><output id="orderQtyLabel">1 шт.</output></div>
+          <div class="order-qty-row">
+            <button class="qty-btn lg" type="button" id="orderQtyMinus" aria-label="Уменьшить количество">−</button>
+            <input class="qty-range lg" id="orderQtyRange" type="range" min="1" max="25" step="1" value="1" aria-label="Количество">
+            <button class="qty-btn lg" type="button" id="orderQtyPlus" aria-label="Увеличить количество">+</button>
+          </div>
+          <div class="order-qty-scale" aria-hidden="true"><span>1</span><span>25</span></div>
+        </div>
+        <div class="order-total">
+          <div class="order-total-row"><span>Цена за единицу</span><strong id="orderUnitPrice">0 ₽</strong></div>
+          <div class="order-total-row calc"><span id="orderCalc">0 ₽ × 1</span><span id="orderCompare" class="hidden"></span></div>
+          <div class="order-total-row sum"><span>К оплате</span><strong id="orderAmount">0 ₽</strong></div>
+        </div>
+        <div class="order-sbp">
+          <span class="eyebrow">Перевод по СБП</span>
+          <p>Получатель <strong id="orderRecipientInline">AI.Voice</strong> · телефон <strong>+7 924 162-83-05</strong></p>
+          <div class="sbp-chips"><button type="button" class="copy-btn" data-copy-sbp="phone">Скопировать телефон</button><span class="muted small">Комментарий с ID заказа появится на следующем шаге.</span></div>
+        </div>
+        <label class="bank-label">Банк для перевода</label>
+        <div class="bank-grid" id="bankGrid"></div>
+        <button class="btn primary w-full order-create" type="button" id="orderCreate">Создать заявку и получить реквизиты</button>
+        <p class="field-hint">Ссылка на оплату не нужна: переводите по номеру телефона через СБП своего банка.</p>
+      </div>
+      <div id="orderStep2" class="hidden">
+        <div class="order-head"><span class="eyebrow">Оплата по СБП</span><h2>Реквизиты готовы</h2><p id="orderServiceName2">—</p></div>
+        <div class="order-total compact"><div class="order-total-row sum"><span>К оплате</span><strong id="orderAmount2">0 ₽</strong></div></div>
+        <div class="pay-row"><span>Получатель</span><strong id="orderRecipient">AI.Voice</strong></div>
+        <div class="pay-row"><span>Количество</span><strong id="orderQuantity2">1 шт.</strong></div>
+        <div class="pay-row"><span>Телефон (СБП)</span><strong id="orderPhone">+7 924 162-83-05</strong><button class="copy-btn" type="button" data-copy-sbp="phone-field">копировать</button></div>
+        <div class="pay-row"><span>Комментарий</span><strong id="orderComment">—</strong><button class="copy-btn" type="button" data-copy-sbp="comment">копировать</button></div>
+        <div class="pay-row"><span>Банк</span><strong id="orderBank">—</strong></div>
+        <ol class="pay-steps">
+          <li>Откройте свой банк → «Перевод по СБП» → введите номер телефона.</li>
+          <li>Укажите сумму и комментарий с ID заказа.</li>
+          <li>Нажмите «Я перевёл» — администратор подтвердит оплату и активирует доступ.</li>
+        </ol>
+        <button class="btn primary w-full" type="button" id="orderSent">Я перевёл</button>
+        <p class="pay-status" id="orderStatus" role="status"></p>
+        <button class="link-btn back" type="button" id="orderBack">← изменить количество</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="callModal" role="dialog" aria-modal="true" aria-labelledby="callModalTitle">
+    <div class="modal glass call-modal">
+      <button class="modal-close" type="button" data-close-modal="callModal" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <div class="auth-head"><span class="eyebrow">Отчёт по звонку</span><h2 id="callModalTitle">Звонок</h2><p id="callModalMeta">—</p></div>
+      <div class="call-summary-box"><span class="eyebrow">ИИ-резюме · DeepSeek V4.1 Flash</span><p id="callModalSummary">—</p></div>
+      <div class="call-tags-row">
+        <span class="muted small">Теги:</span>
+        <button type="button" class="tag-chip" data-call-tag="hot">🔥 Горячий</button>
+        <button type="button" class="tag-chip" data-call-tag="callback">⏳ Перезвонить</button>
+        <button type="button" class="tag-chip" data-call-tag="refusal">❌ Отказ</button>
+        <span class="field-hint" id="callTagsStatus"></span>
+      </div>
+      <div class="call-transcript" id="callModalTranscript"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="passwordRevealModal" role="dialog" aria-modal="true" aria-labelledby="revealTitle">
+    <div class="modal glass">
+      <button class="modal-close" type="button" data-close-modal="passwordRevealModal" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <div class="auth-head">
+        <span class="eyebrow">Пароль обновлён</span>
+        <h2 id="revealTitle">Новый пароль VIP-аккаунта</h2>
+        <p>Он также записан в <code>current_admin_pass.txt</code> и отправлен в Telegram, если настроен.</p>
+      </div>
+      <div class="password-reveal"><code id="revealedPassword">—</code></div>
+      <p class="form-hint">Все прежние сессии завершены. Сохраните пароль и войдите заново.</p>
+      <button class="btn primary w-full" type="button" id="revealLogin">Войти с новым паролем</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript><div class="noscript">Для работы AI.Voice нужен JavaScript. Включите его в настройках браузера.</div></noscript>
+
+  <script src="/config.js" defer></script>
+  <script src="/assets/i18n-extra.js" defer></script>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

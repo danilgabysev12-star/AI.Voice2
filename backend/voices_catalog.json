@@ -1,0 +1,138 @@
+{
+  "version": 4,
+  "provider": "local",
+  "model": "silero-v4-ru + kokoro-onnx-en",
+  "updated_at": "2026-12-04",
+  "default": {
+    "ru": "eugene",
+    "en": "am_michael"
+  },
+  "speed": 1.12,
+  "pause_trim_ms": 0,
+  "ru": [
+    {
+      "key": "eugene",
+      "title": "Евгений",
+      "description": "Мужской, уверенный — холодные звонки и продажи",
+      "gender": "male",
+      "lang": "ru",
+      "provider": "silero",
+      "tags": [
+        "silero",
+        "ru",
+        "male"
+      ],
+      "default": false,
+      "preview_text": "Здравствуйте! Это AI.Voice. Удобно две минуты?"
+    },
+    {
+      "key": "xenia",
+      "title": "Ксения",
+      "description": "Женский, мягкий — входящие звонки и сервис",
+      "gender": "female",
+      "lang": "ru",
+      "provider": "silero",
+      "tags": [
+        "silero",
+        "ru",
+        "female"
+      ],
+      "default": false,
+      "preview_text": "Здравствуйте! Это AI.Voice. Удобно две минуты?"
+    }
+  ],
+  "en": [
+    {
+      "key": "am_michael",
+      "title": "Michael",
+      "description": "Уверенный американский мужской",
+      "gender": "male",
+      "lang": "en",
+      "provider": "kokoro",
+      "tags": [
+        "kokoro",
+        "en",
+        "male"
+      ],
+      "default": false,
+      "preview_text": "Hi! This is AI Voice. Got two minutes?"
+    },
+    {
+      "key": "af_heart",
+      "title": "Heart",
+      "description": "Тёплый живой американский женский",
+      "gender": "female",
+      "lang": "en",
+      "provider": "kokoro",
+      "tags": [
+        "kokoro",
+        "en",
+        "female"
+      ],
+      "default": false,
+      "preview_text": "Hi! This is AI Voice. Got two minutes?"
+    }
+  ],
+  "voices": [
+    {
+      "key": "eugene",
+      "title": "Евгений",
+      "description": "Мужской, уверенный — холодные звонки и продажи",
+      "gender": "male",
+      "lang": "ru",
+      "provider": "silero",
+      "tags": [
+        "silero",
+        "ru",
+        "male"
+      ],
+      "default": false,
+      "preview_text": "Здравствуйте! Это AI.Voice. Удобно две минуты?"
+    },
+    {
+      "key": "xenia",
+      "title": "Ксения",
+      "description": "Женский, мягкий — входящие звонки и сервис",
+      "gender": "female",
+      "lang": "ru",
+      "provider": "silero",
+      "tags": [
+        "silero",
+        "ru",
+        "female"
+      ],
+      "default": false,
+      "preview_text": "Здравствуйте! Это AI.Voice. Удобно две минуты?"
+    },
+    {
+      "key": "am_michael",
+      "title": "Michael",
+      "description": "Уверенный американский мужской",
+      "gender": "male",
+      "lang": "en",
+      "provider": "kokoro",
+      "tags": [
+        "kokoro",
+        "en",
+        "male"
+      ],
+      "default": false,
+      "preview_text": "Hi! This is AI Voice. Got two minutes?"
+    },
+    {
+      "key": "af_heart",
+      "title": "Heart",
+      "description": "Тёплый живой американский женский",
+      "gender": "female",
+      "lang": "en",
+      "provider": "kokoro",
+      "tags": [
+        "kokoro",
+        "en",
+        "female"
+      ],
+      "default": false,
+      "preview_text": "Hi! This is AI Voice. Got two minutes?"
+    }
+  ]
+}

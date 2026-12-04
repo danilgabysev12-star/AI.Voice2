@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+  <title>Аврора · студия красоты в Якутске</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #0a0a0c;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+      color: #e8e8ee;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Linear-стиль: тёмный фон, градиентные акценты, тонкие границы */
+    .gradient-text {
+      background: linear-gradient(135deg, #b0b0ff 0%, #e0b0ff 80%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .btn {
+      display: inline-block;
+      background: #1e1e24;
+      color: #ffffff;
+      font-weight: 500;
+      padding: 14px 32px;
+      border-radius: 60px;
+      text-decoration: none;
+      font-size: 1rem;
+      letter-spacing: 0.2px;
+      border: 1px solid #2e2e38;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      backdrop-filter: blur(4px);
+    }
+
+    .btn:hover {
+      background: #2a2a34;
+      border-color: #5a5a70;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #6b6b9e, #9f7aba);
+      border: 1px solid #9f7aba;
+      color: white;
+      font-weight: 600;
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #7f7fbb, #b38dd4);
+      border-color: #c9a6e8;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 80px 0 100px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero::before {
+      content: '';
+      position: absolute;
+      top: -30%;
+      left: 50%;
+      width: 800px;
+      height: 800px;
+      background: radial-gradient(circle, rgba(140, 120, 200, 0.15) 0%, transparent 70%);
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 1;
+      max-width: 750px;
+    }
+
+    .hero-badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid #2e2e38;
+      border-radius: 40px;
+      padding: 6px 18px;
+      font-size: 0.85rem;
+      letter-spacing: 0.3px;
+      color: #b8b8cc;
+      margin-bottom: 28px;
+      backdrop-filter: blur(4px);
+    }
+
+    .hero h1 {
+      font-size: clamp(2.8rem, 8vw, 4.5rem);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      margin-bottom: 24px;
+    }
+
+    .hero p {
+      font-size: 1.2rem;
+      color: #a0a0b8;
+      max-width: 550px;
+      margin-bottom: 40px;
+      line-height: 1.6;
+    }
+
+    /* Секции */
+    section {
+      padding: 80px 0;
+      border-top: 1px solid #1e1e28;
+    }
+
+    .section-title {
+      font-size: 2.2rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin-bottom: 16px;
+    }
+
+    .section-sub {
+      color: #8e8ea8;
+      font-size: 1.1rem;
+      margin-bottom: 48px;
+      max-width: 600px;
+    }
+
+    /* Услуги и цены */
+    .services-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 24px;
+    }
+
+    .service-card {
+      background: #111114;
+      border: 1px solid #23232e;
+      border-radius: 28px;
+      padding: 32px 28px;
+      transition: all 0.2s ease;
+      backdrop-filter: blur(2px);
+    }
+
+    .service-card:hover {
+      border-color: #4e4e68;
+      background: #15151c;
+      transform: translateY(-3px);
+    }
+
+    .service-icon {
+      font-size: 2.2rem;
+      margin-bottom: 20px;
+      display: block;
+      opacity: 0.9;
+    }
+
+    .service-card h3 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+      letter-spacing: -0.01em;
+    }
+
+    .service-card p {
+      color: #9a9ab5;
+      font-size: 0.95rem;
+      margin-bottom: 20px;
+    }
+
+    .price {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: #d4c4ff;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .price small {
+      font-size: 0.9rem;
+      font-weight: 400;
+      color: #7a7a98;
+      margin-left: 6px;
+    }
+
+    .service-note {
+      font-size: 0.8rem;
+      color: #6a6a88;
+      margin-top: 8px;
+    }
+
+    /* Мастера */
+    .masters-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 28px;
+    }
+
+    .master-card {
+      background: #111114;
+      border: 1px solid #23232e;
+      border-radius: 32px;
+      padding: 28px 24px;
+      text-align: center;
+      transition: all 0.2s ease;
+    }
+
+    .master-card:hover {
+      border-color: #5a5a78;
+      background: #15151c;
+    }
+
+    .master-avatar {
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #2a2a3a, #1e1e2a);
+      margin: 0 auto 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.8rem;
+      border: 2px solid #3a3a4e;
+      color: #b8b8d0;
+    }
+
+    .master-card h4 {
+      font-size: 1.3rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .master-spec {
+      color: #9a8ab8;
+      font-size: 0.9rem;
+      margin-bottom: 12px;
+      font-weight: 500;
+    }
+
+    .master-exp {
+      color: #7a7a98;
+      font-size: 0.85rem;
+    }
+
+    /* Контакты */
+    .contacts-wrapper {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 48px;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .contact-info {
+      flex: 1 1 300px;
+    }
+
+    .contact-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .contact-icon {
+      font-size: 1.6rem;
+      min-width: 40px;
+      opacity: 0.8;
+    }
+
+    .contact-item h5 {
+      font-size: 1rem;
+      font-weight: 500;
+      color: #b0b0c8;
+      margin-bottom: 4px;
+    }
+
+    .contact-item p, .contact-item a {
+      color: #e0e0f0;
+      font-size: 1.1rem;
+      text-decoration: none;
+      transition: color 0.2s;
+      line-height: 1.4;
+    }
+
+    .contact-item a:hover {
+      color: #c9a6ff;
+    }
+
+    .contact-note {
+      color: #8a8aa8;
+      font-size: 0.9rem;
+      margin-top: 8px;
+    }
+
+    .booking-card {
+      flex: 1 1 300px;
+      background: #111114;
+      border: 1px solid #2a2a38;
+      border-radius: 32px;
+      padding: 36px 32px;
+      text-align: center;
+      backdrop-filter: blur(4px);
+    }
+
+    .booking-card h3 {
+      font-size: 1.8rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .booking-card p {
+      color: #9a9ab5;
+      margin-bottom: 28px;
+      font-size: 1rem;
+    }
+
+    .phone-big {
+      font-size: 1.8rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+      text-decoration: none;
+      display: block;
+      margin-bottom: 24px;
+      transition: color 0.2s;
+    }
+
+    .phone-big:hover {
+      color: #c9a6ff;
+    }
+
+    .booking-card .btn {
+      width: 100%;
+      padding: 16px 24px;
+    }
+
+    /* Футер */
+    .footer {
+      padding: 40px 0 32px;
+      border-top: 1px solid #1e1e28;
+      color: #6a6a88;
+      font-size: 0.9rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .footer a {
+      color: #8a8aa8;
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+
+    .footer a:hover {
+      color: #c9a6ff;
+    }
+
+    /* Адаптив */
+    @media (max-width: 640px) {
+      .hero {
+        padding: 60px 0 70px;
+      }
+
+      section {
+        padding: 60px 0;
+      }
+
+      .section-title {
+        font-size: 1.9rem;
+      }
+
+      .btn {
+        padding: 12px 24px;
+        font-size: 0.95rem;
+      }
+
+      .booking-card {
+        padding: 28px 20px;
+      }
+
+      .phone-big {
+        font-size: 1.5rem;
+      }
+
+      .contacts-wrapper {
+        gap: 36px;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .container {
+        padding: 0 18px;
+      }
+
+      .hero h1 {
+        font-size: 2.4rem;
+      }
+
+      .hero p {
+        font-size: 1rem;
+      }
+
+      .service-card {
+        padding: 24px 20px;
+      }
+
+      .master-avatar {
+        width: 80px;
+        height: 80px;
+        font-size: 2.2rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="container hero-content">
+      <div class="hero-badge">✨ студия красоты в Якутске</div>
+      <h1>Сияй как <span class="gradient-text">Аврора</span></h1>
+      <p>Маникюр, брови и уход за лицом — в атмосфере заботы и безупречного сервиса. Мы создаём красоту, которая вдохновляет.</p>
+      <a href="#contacts" class="btn btn-primary">Записаться сейчас</a>
+    </div>
+  </header>
+
+  <section id="services">
+    <div class="container">
+      <h2 class="section-title">Услуги и цены</h2>
+      <p class="section-sub">Прозрачные цены, премиальные материалы и мастера с многолетним опытом.</p>
+      <div class="services-grid">
+        <div class="service-card">
+          <span class="service-icon">💅</span>
+          <h3>Маникюр</h3>
+          <p>Аппаратный и комбинированный маникюр, покрытие гель-лаком, дизайн любой сложности.</p>
+          <div class="price">2 500 ₽ <small>от</small></div>
+          <div class="service-note">включая снятие и уход</div>
+        </div>
+        <div class="service-card">
+          <span class="service-icon">🌿</span>
+          <h3>Брови</h3>
+          <p>Коррекция формы, окрашивание краской и хной, ламинирование, долговременная укладка.</p>
+          <div class="price">1 800 ₽ <small>от</small></div>
+          <div class="service-note">архитектура и окрашивание</div>
+        </div>
+        <div class="service-card">
+          <span class="service-icon">✨</span>
+          <h3>Уход за лицом</h3>
+          <p>Чистки, пилинги, увлажняющие и антивозрастные программы от ведущих брендов.</p>
+          <div class="price">3 200 ₽ <small>от</small></div>
+          <div class="service-note">индивидуальный подбор</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="masters">
+    <div class="container">
+      <h2 class="section-title">Наши мастера</h2>
+      <p class="section-sub">Профессионалы, влюблённые в своё дело. Постоянно повышают квалификацию.</p>
+      <div class="masters-grid">
+        <div class="master-card">
+          <div class="master-avatar">👩‍🎨</div>
+          <h4>Айталина</h4>
+          <div class="master-spec">мастер маникюра</div>
+          <div class="master-exp">опыт 7 лет · топ-мастер</div>
+        </div>
+        <div class="master-card">
+          <div class="master-avatar">👩‍🦱</div>
+          <h4>Сардана</h4>
+          <div class="master-spec">бровист · ламимейкер</div>
+          <div class="master-exp">опыт 5 лет · сертификат Lash&Brow</div>
+        </div>
+        <div class="master-card">
+          <div class="master-avatar">👩‍⚕️</div>
+          <h4>Вера</h4>
+          <div class="master-spec">косметолог-эстетист</div>
+          <div class="master-exp">опыт 9 лет · медицинское образование</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="contacts">
+    <div class="container">
+      <h2 class="section-title">Контакты и запись</h2>
+      <p class="section-sub">Ждём вас по адресу: г. Якутск, ул. Кирова, 18, 2 этаж. Работаем ежедневно с 10:00 до 21:00.</p>
+      <div class="contacts-wrapper">
+        <div class="contact-info">
+          <div class="contact-item">
+            <span class="contact-icon">📍</span>
+            <div>
+              <h5>Адрес</h5>
+              <p>г. Якутск, ул. Кирова, 18, 2 этаж</p>
+              <div class="contact-note">вход со двора, парковка</div>
+            </div>
+          </div>
+          <div class="contact-item">
+            <span class="contact-icon">📞</span>
+            <div>
+              <h5>Телефон</h5>
+              <a href="tel:+79141112233">+7 (914) 111-22-33</a>
+              <div class="contact-note">звонки и WhatsApp</div>
+            </div>
+          </div>
+          <div class="contact-item">
+            <span class="contact-icon">✉️</span>
+            <div>
+              <h5>Email</h5>
+              <a href="mailto:hello@aurora-ykt.ru">hello@aurora-ykt.ru</a>
+            </div>
+          </div>
+          <div class="contact-item">
+            <span class="contact-icon">🕒</span>
+            <div>
+              <h5>Режим работы</h5>
+              <p>Ежедневно 10:00 – 21:00</p>
+            </div>
+          </div>
+        </div>
+        <div class="booking-card">
+          <h3>Записаться</h3>
+          <p>Позвоните или напишите — подберём удобное время и мастера.</p>
+          <a href="tel:+79141112233" class="phone-big">+7 (914) 111-22-33</a>
+          <a href="https://wa.me/79141112233" class="btn btn-primary" target="_blank" rel="noopener">Написать в WhatsApp</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="container" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; width: 100%; gap: 16px;">
+      <div>© 2025 Студия красоты «Аврора», Якутск</div>
+      <div>
+        <a href="#services">Услуги</a> &nbsp;·&nbsp;
+        <a href="#masters">Мастера</a> &nbsp;·&nbsp;
+        <a href="#contacts">Контакты</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

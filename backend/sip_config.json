@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "provider": "",
+  "gateway_url": "",
+  "caller_id": "",
+  "transport": "tls",
+  "api_key_env": "SIP_GATEWAY_KEY",
+  "notes": "SIP is disabled by default. Connect a real provider gateway (Asterisk ARI, Mango, Zadarma, ...) that exposes POST /calls, set SIP_GATEWAY_KEY in .env, then flip enabled=true. The browser voice demo works without SIP."
+}

@@ -1,0 +1,20 @@
+{
+  "name": "voiceai-mobile",
+  "version": "2.1.0",
+  "private": true,
+  "description": "AI.Voice Android shell (Capacitor)",
+  "scripts": {
+    "prepare": "python scripts/prepare_web.py",
+    "add:android": "cap add android",
+    "sync": "npm run prepare && cap sync android",
+    "build:apk": "npm run sync && cd android && gradlew.bat assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^7.0.0"
+  }
+}

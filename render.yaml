@@ -1,0 +1,49 @@
+services:
+  - type: web
+    name: aivoice-api
+    runtime: python
+    plan: free
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      # Neon.tech PostgreSQL connection string (postgresql://...?sslmode=require)
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SUPERADMIN_PHONE
+        value: "79241628305"
+      - key: SUPERADMIN_PASSWORD
+        sync: false
+      # Optional: force the VIP password on every deploy/restart
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false
+      # Telegram verification (free). Webhook: https://<service>.onrender.com/api/telegram/webhook
+      - key: PHONE_VERIFICATION_PROVIDER
+        value: telegram
+      - key: TELEGRAM_GATEWAY
+        value: telegram
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
+      - key: POLZA_API_KEY
+        sync: false
+      - key: SBP_PHONE
+        value: "+7 924 162-83-05"
+      - key: ALLOWED_HOSTS
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: DOWNLOAD_WINDOWS_URL
+        sync: false
+      - key: DOWNLOAD_ANDROID_URL
+        sync: false

@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+backend/data/
+.env
+client/node_modules/
+client/android/
+client/src-tauri/target/
+client/src-tauri/gen/
+docs/screenshots/
+.git/
+*.sqlite3*

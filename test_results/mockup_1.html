@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>АвтоПлюс — автосервис в Якутске</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0a0f;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+            color: #eef2f6;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            max-width: 1200px;
+            width: 100%;
+            padding: 0 24px;
+            margin: 0 auto;
+        }
+
+        /* Linear-style градиентные акценты */
+        .glow-text {
+            background: linear-gradient(135deg, #ffffff 0%, #a0b4ff 80%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .btn {
+            display: inline-block;
+            background: #1e1e2a;
+            color: #fff;
+            font-weight: 500;
+            padding: 12px 28px;
+            border-radius: 40px;
+            text-decoration: none;
+            border: 1px solid #2e2e3e;
+            transition: all 0.2s ease;
+            font-size: 1rem;
+            letter-spacing: 0.01em;
+            backdrop-filter: blur(4px);
+        }
+
+        .btn-primary {
+            background: #ffffff;
+            color: #0a0a0f;
+            border: 1px solid #ffffff;
+            font-weight: 600;
+        }
+
+        .btn-primary:hover {
+            background: #e0e4ff;
+            border-color: #e0e4ff;
+            transform: translateY(-1px);
+            box-shadow: 0 8px 20px rgba(160, 180, 255, 0.15);
+        }
+
+        .btn-outline:hover {
+            background: #1a1a26;
+            border-color: #4a4a60;
+            transform: translateY(-1px);
+        }
+
+        /* Хедер */
+        .header {
+            width: 100%;
+            padding: 24px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #1e1e2a;
+        }
+
+        .logo {
+            font-size: 1.8rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, #ffffff 0%, #b0c0ff 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .logo span {
+            font-weight: 400;
+            color: #6b7a9f;
+            -webkit-text-fill-color: #6b7a9f;
+            font-size: 1.2rem;
+            margin-left: 6px;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 32px;
+            align-items: center;
+        }
+
+        .nav-links a {
+            color: #9aa4b8;
+            text-decoration: none;
+            font-size: 0.95rem;
+            font-weight: 450;
+            transition: color 0.15s;
+        }
+
+        .nav-links a:hover {
+            color: #ffffff;
+        }
+
+        /* Hero */
+        .hero {
+            padding: 80px 0 60px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        .hero h1 {
+            font-size: clamp(2.6rem, 8vw, 4.8rem);
+            font-weight: 700;
+            letter-spacing: -0.03em;
+            line-height: 1.1;
+            max-width: 900px;
+            margin-bottom: 24px;
+        }
+
+        .hero p {
+            font-size: clamp(1.1rem, 2.5vw, 1.35rem);
+            color: #9aa4b8;
+            max-width: 650px;
+            margin-bottom: 40px;
+            font-weight: 400;
+        }
+
+        .hero-actions {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .hero-badge {
+            display: inline-block;
+            background: #12121a;
+            border: 1px solid #2a2a38;
+            border-radius: 100px;
+            padding: 8px 20px;
+            font-size: 0.9rem;
+            color: #b0c0ff;
+            margin-bottom: 28px;
+            letter-spacing: 0.3px;
+            backdrop-filter: blur(4px);
+        }
+
+        /* Секции */
+        .section {
+            padding: 80px 0;
+            width: 100%;
+        }
+
+        .section-title {
+            font-size: 2.2rem;
+            font-weight: 650;
+            letter-spacing: -0.02em;
+            margin-bottom: 16px;
+        }
+
+        .section-sub {
+            color: #8e98b0;
+            font-size: 1.1rem;
+            margin-bottom: 48px;
+            max-width: 600px;
+        }
+
+        /* Услуги — карточки */
+        .services-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .service-card {
+            background: #101018;
+            border: 1px solid #1e1e2a;
+            border-radius: 24px;
+            padding: 32px 28px;
+            transition: all 0.2s ease;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .service-card:hover {
+            border-color: #3a3a50;
+            background: #14141f;
+            transform: translateY(-4px);
+            box-shadow: 0 20px 30px -15px rgba(0, 0, 0, 0.8);
+        }
+
+        .service-icon {
+            font-size: 2rem;
+            margin-bottom: 20px;
+            line-height: 1;
+        }
+
+        .service-card h3 {
+            font-size: 1.4rem;
+            font-weight: 600;
+            margin-bottom: 12px;
+            letter-spacing: -0.01em;
+        }
+
+        .service-card p {
+            color: #8e98b0;
+            font-size: 0.98rem;
+            line-height: 1.6;
+            flex: 1;
+        }
+
+        .service-price {
+            margin-top: 24px;
+            color: #b0c0ff;
+            font-weight: 500;
+            font-size: 0.95rem;
+            border-top: 1px solid #1e1e2a;
+            padding-top: 16px;
+            letter-spacing: 0.2px;
+        }
+
+        /* Почему мы */
+        .why-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 24px;
+            margin-top: 20px;
+        }
+
+        .why-item {
+            background: #0e0e16;
+            border-radius: 20px;
+            padding: 28px 24px;
+            border: 1px solid #1a1a26;
+            transition: border-color 0.2s;
+        }
+
+        .why-item:hover {
+            border-color: #2f2f42;
+        }
+
+        .why-icon {
+            font-size: 1.8rem;
+            margin-bottom: 16px;
+        }
+
+        .why-item h4 {
+            font-size: 1.15rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+            letter-spacing: -0.01em;
+        }
+
+        .why-item p {
+            color: #7e88a0;
+            font-size: 0.95rem;
+            line-height: 1.5;
+        }
+
+        /* Контакты */
+        .contacts-wrapper {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 40px;
+            background: #0e0e16;
+            border-radius: 32px;
+            padding: 48px 40px;
+            border: 1px solid #1e1e2a;
+            margin-top: 20px;
+        }
+
+        .contacts-info {
+            flex: 1 1 280px;
+        }
+
+        .contacts-info h3 {
+            font-size: 1.8rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            margin-bottom: 24px;
+        }
+
+        .contact-item {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 24px;
+            color: #d0d8e8;
+            font-size: 1.05rem;
+        }
+
+        .contact-item .emoji {
+            font-size: 1.5rem;
+            width: 32px;
+            text-align: center;
+        }
+
+        .contact-item a {
+            color: #d0d8e8;
+            text-decoration: none;
+            border-bottom: 1px solid transparent;
+            transition: border-color 0.15s, color 0.15s;
+        }
+
+        .contact-item a:hover {
+            color: #ffffff;
+            border-bottom-color: #b0c0ff;
+        }
+
+        .contacts-cta {
+            flex: 1 1 280px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 16px;
+        }
+
+        .contacts-cta .btn-primary {
+            padding: 16px 36px;
+            font-size: 1.1rem;
+        }
+
+        .contacts-cta p {
+            color: #7e88a0;
+            font-size: 0.95rem;
+            margin-top: 8px;
+        }
+
+        /* Футер */
+        .footer {
+            width: 100%;
+            padding: 32px 0;
+            border-top: 1px solid #1a1a26;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+            color: #5a6378;
+            font-size: 0.9rem;
+        }
+
+        .footer a {
+            color: #7e88a0;
+            text-decoration: none;
+        }
+
+        .footer a:hover {
+            color: #b0c0ff;
+        }
+
+        /* Адаптив */
+        @media (max-width: 700px) {
+            .header {
+                flex-direction: column;
+                gap: 16px;
+                padding: 20px 0;
+            }
+
+            .nav-links {
+                gap: 20px;
+                flex-wrap: wrap;
+                justify-content: center;
+            }
+
+            .hero {
+                padding: 48px 0 40px;
+            }
+
+            .section {
+                padding: 56px 0;
+            }
+
+            .section-title {
+                font-size: 1.8rem;
+            }
+
+            .contacts-wrapper {
+                padding: 32px 24px;
+                gap: 32px;
+            }
+
+            .contacts-cta {
+                align-items: stretch;
+            }
+
+            .contacts-cta .btn-primary {
+                text-align: center;
+            }
+
+            .footer {
+                flex-direction: column;
+                text-align: center;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .container {
+                padding: 0 18px;
+            }
+
+            .hero-actions {
+                flex-direction: column;
+                width: 100%;
+            }
+
+            .hero-actions .btn {
+                text-align: center;
+                width: 100%;
+            }
+
+            .service-card {
+                padding: 24px 20px;
+            }
+
+            .why-item {
+                padding: 22px 18px;
+            }
+        }
+
+        /* Плавные границы */
+        .divider {
+            width: 100%;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #2a2a3a, transparent);
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Шапка -->
+        <header class="header">
+            <div class="logo">АвтоПлюс<span>Якутск</span></div>
+            <nav class="nav-links">
+                <a href="#services">Услуги</a>
+                <a href="#why">Почему мы</a>
+                <a href="#contacts">Контакты</a>
+                <a href="#contacts" class="btn btn-outline" style="padding: 8px 20px; font-size: 0.9rem;">Записаться</a>
+            </nav>
+        </header>
+
+        <!-- Hero -->
+        <section class="hero">
+            <div class="hero-badge">⚡ Работаем без выходных · Якутск</div>
+            <h1 class="glow-text">Автосервис,<br>которому доверяют</h1>
+            <p>Диагностика, ремонт и шиномонтаж любой сложности. Честные цены, современное оборудование и опытные мастера.</p>
+            <div class="hero-actions">
+                <a href="#contacts" class="btn btn-primary">Записаться онлайн</a>
+                <a href="#services" class="btn btn-outline">Наши услуги</a>
+            </div>
+        </section>
+
+        <!-- Услуги -->
+        <section id="services" class="section">
+            <h2 class="section-title">Услуги</h2>
+            <p class="section-sub">Полный спектр работ — от компьютерной диагностики до сезонного шиномонтажа.</p>
+            <div class="services-grid">
+                <div class="service-card">
+                    <div class="service-icon">🔍</div>
+                    <h3>Диагностика</h3>
+                    <p>Компьютерная диагностика всех систем автомобиля. Выявление неисправностей за 30 минут.</p>
+                    <div class="service-price">от 1 500 ₽</div>
+                </div>
+                <div class="service-card">
+                    <div class="service-icon">🔧</div>
+                    <h3>Ремонт</h3>
+                    <p>Слесарный и кузовной ремонт, замена расходников, работа с двигателем и подвеской.</p>
+                    <div class="service-price">от 2 000 ₽</div>
+                </div>
+                <div class="service-card">
+                    <div class="service-icon">🛞</div>
+                    <h3>Шиномонтаж</h3>
+                    <p>Сезонная смена шин, балансировка, правка дисков. Работаем с R13–R22.</p>
+                    <div class="service-price">от 1 200 ₽</div>
+                </div>
+                <div class="service-card">
+                    <div class="service-icon">📅</div>
+                    <h3>Запись онлайн</h3>
+                    <p>Удобное время, напоминание и прозрачная смета до начала работ.</p>
+                    <div class="service-price">бесплатно</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Почему мы -->
+        <section id="why" class="section">
+            <h2 class="section-title">Почему «АвтоПлюс»</h2>
+            <p class="section-sub">Мы делаем ремонт понятным и предсказуемым.</p>
+            <div class="why-grid">
+                <div class="why-item">
+                    <div class="why-icon">⚙️</div>
+                    <h4>Опыт 12+ лет</h4>
+                    <p>Мастера с профильным образованием и стажем работы в Якутске.</p>
+                </div>
+                <div class="why-item">
+                    <div class="why-icon">📋</div>
+                    <h4>Прозрачные цены</h4>
+                    <p>Смета до начала работ. Никаких скрытых доплат.</p>
+                </div>
+                <div class="why-item">
+                    <div class="why-icon">⏱️</div>
+                    <h4>Скорость</h4>
+                    <p>Большинство работ выполняем в день обращения.</p>
+                </div>
+                <div class="why-item">
+                    <div class="why-icon">🛡️</div>
+                    <h4>Гарантия</h4>
+                    <p>На все виды работ — до 12 месяцев.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Контакты -->
+        <section id="contacts" class="section">
+            <h2 class="section-title">Контакты</h2>
+            <p class="section-sub">Приезжайте или запишитесь по телефону — мы на связи.</p>
+            <div class="contacts-wrapper">
+                <div class="contacts-info">
+                    <h3>АвтоПлюс</h3>
+                    <div class="contact-item">
+                        <span class="emoji">📍</span>
+                        <span>г. Якутск, ул. Автодорожная, 10</span>
+                    </div>
+                    <div class="contact-item">
+                        <span class="emoji">📞</span>
+                        <a href="tel:+74112555050">+7 (4112) 555-050</a>
+                    </div>
+                    <div class="contact-item">
+                        <span class="emoji">✉️</span>
+                        <a href="mailto:info@autoplus-ykt.ru">info@autoplus-ykt.ru</a>
+                    </div>
+                    <div class="contact-item">
+                        <span class="emoji">🕒</span>
+                        <span>Ежедневно с 09:00 до 21:00</span>
+                    </div>
+                </div>
+                <div class="contacts-cta">
+                    <a href="tel:+74112555050" class="btn btn-primary">Позвонить и записаться</a>
+                    <p>Или оставьте заявку на сайте — перезвоним в течение 15 минут.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Футер -->
+        <footer class="footer">
+            <div>© 2025 АвтоПлюс — автосервис в Якутске</div>
+            <div><a href="#services">Услуги</a> · <a href="#why">Почему мы</a> · <a href="#contacts">Контакты</a></div>
+        </footer>
+    </div>
+</body>
+</html>
