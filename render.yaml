@@ -37,6 +37,11 @@ services:
         generateValue: true
       - key: POLZA_API_KEY
         sync: false
+      # ElevenLabs works directly from US/EU Render regions (no RU geo-block)
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_MODEL
+        value: eleven_flash_v2_5
       - key: SBP_PHONE
         value: "+7 924 162-83-05"
       - key: ALLOWED_HOSTS
