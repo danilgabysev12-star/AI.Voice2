@@ -4,9 +4,9 @@
   "private": true,
   "description": "AI.Voice Android shell (Capacitor)",
   "scripts": {
-    "prepare": "python scripts/prepare_web.py",
+    "prepare:web": "python scripts/prepare_web.py",
     "add:android": "cap add android",
-    "sync": "npm run prepare && cap sync android",
+    "sync": "npm run prepare:web -- --api https://aivoice-api.onrender.com && cap sync android",
     "build:apk": "npm run sync && cd android && gradlew.bat assembleDebug"
   },
   "dependencies": {

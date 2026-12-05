@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 from pathlib import Path
 
@@ -12,7 +13,11 @@ TARGET = ROOT / "www"
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--api", default="", help="HTTPS API base, e.g. https://voiceai-api.onrender.com")
+    parser.add_argument(
+        "--api",
+        default=os.getenv("CLOUD_API") or os.getenv("VOICEAI_API_URL") or "",
+        help="HTTPS API base, e.g. https://aivoice-api.onrender.com",
+    )
     args = parser.parse_args()
     api = (args.api or "").strip().rstrip("/")
     if not api:
