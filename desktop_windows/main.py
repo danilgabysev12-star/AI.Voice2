@@ -47,6 +47,15 @@ def safe_url(url: str | None = None) -> str:
 def main() -> None:
     target = safe_url(os.getenv("AIVOICE_URL", ALLOWED_ORIGIN))
 
+    # Persistent WebView profile on the user's disk. Without this pywebview
+    # starts in private mode and localStorage (token, profile, templates, voice,
+    # phone list) is wiped every time the window closes.
+    storage_dir = os.path.join(os.path.expanduser("~"), ".aivoice_profile")
+    try:
+        os.makedirs(storage_dir, exist_ok=True)
+    except OSError:
+        storage_dir = os.path.expanduser("~")
+
     import webview
 
     window = webview.create_window(
@@ -77,7 +86,7 @@ def main() -> None:
     except Exception:
         pass  # older pywebview builds: the validated start URL still applies
 
-    webview.start(debug=False)
+    webview.start(private_mode=False, storage_path=storage_dir)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
 """Strict request schemas (extra fields are rejected)."""
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .catalog import SBP_BANK_CHOICES
@@ -361,5 +363,16 @@ class VipGenerateRequest(StrictModel):
         if not text:
             return ""
         return sanitize_text(text, 2000)
+
+
+class UserStateUpdate(StrictModel):
+    """Full cabinet state: templates, prompt, voice, language and phone numbers.
+
+    Stored as a single JSON document in ``users.settings_json`` so a reinstall
+    of the Windows app or a new browser restores everything after login.
+    """
+
+    state: dict[str, Any] = Field(default_factory=dict)
+    client_updated_at: str = Field(default="", max_length=40)
 
 

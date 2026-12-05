@@ -34,6 +34,7 @@ from .routers import (
     phone,
     reports,
     support,
+    user_state,
     verification,
     vip,
     voice,
@@ -276,6 +277,7 @@ async def security_summary():
 
 
 app.include_router(auth.router)
+app.include_router(user_state.router)
 app.include_router(verification.router)
 app.include_router(voice.router)
 app.include_router(voice_tts.router)

@@ -6,8 +6,9 @@ POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id} with the
 ElevenLabs voices that are included in the free API tier — Chris
 (iP95p4xoKVk53GoZ742B, natural conversational male) / Jessica
 (cgSgspJ2msm6clMCkdW9, bright articulate expressive female) — with one shared
-profile: stability 0.32 / similarity_boost 0.85 / style 0.50 / speaker boost
-on. Low stability plus medium style removes the flat "smooth robot" monotone.
+profile: stability 0.42 / similarity_boost 0.82 / style 0.35 / speaker boost
+on. Balanced stability keeps the voice clear and human while 0.35 style adds
+real conversational colour instead of a flat "smooth robot" monotone.
 All four IDs are overridable through ELEVENLABS_VOICE_MALE /
 ELEVENLABS_VOICE_FEMALE / ELEVENLABS_VOICE_RU_MALE /
 ELEVENLABS_VOICE_RU_FEMALE. Enabled purely by ELEVENLABS_API_KEY.
@@ -154,10 +155,10 @@ for _pool in (ELEVENLABS_VOICES_EN, ELEVENLABS_VOICES_RU):
 ELEVENLABS_VOICE_OVERRIDE = (
     os.getenv("ELEVENLABS_VOICE_ID", "").strip() or settings.elevenlabs_voice_id.strip()
 )
-# One live-human profile for both languages. Low stability releases natural
-# pitch movement, medium style adds real emotional colour, and speaker boost
-# keeps the voice present — no "smooth robot" delivery. Each value can be
-# tuned from the Render dashboard without a redeploy of the code.
+# One live-human profile for both languages. A mid-low stability (0.42) keeps
+# natural pitch movement without slurring, 0.35 style adds real emotional
+# colour, and speaker boost keeps the manager present on a phone call. Each
+# value can be tuned from the Render dashboard without a redeploy of the code.
 def _env_float(name: str, default: float, low: float = 0.0, high: float = 1.0) -> float:
     try:
         value = float((os.getenv(name, "") or "").strip() or default)
@@ -167,9 +168,9 @@ def _env_float(name: str, default: float, low: float = 0.0, high: float = 1.0) -
 
 
 ELEVENLABS_SETTINGS: dict[str, object] = {
-    "stability": _env_float("ELEVENLABS_STABILITY", 0.32),
-    "similarity_boost": _env_float("ELEVENLABS_SIMILARITY_BOOST", 0.85),
-    "style": _env_float("ELEVENLABS_STYLE", 0.50),
+    "stability": _env_float("ELEVENLABS_STABILITY", 0.42),
+    "similarity_boost": _env_float("ELEVENLABS_SIMILARITY_BOOST", 0.82),
+    "style": _env_float("ELEVENLABS_STYLE", 0.35),
     "use_speaker_boost": True,
 }
 # Russian shares the exact same live profile.
@@ -264,7 +265,7 @@ _kokoro_gap_cache = ""
 
 TTS_INSTRUCTION = (
     "Голос: ElevenLabs eleven_multilingual_v2 при заданном "
-    "ELEVENLABS_API_KEY (ru/en: Chris / Jessica, stability 0.32, style 0.50), "
+    "ELEVENLABS_API_KEY (ru/en: Chris / Jessica, stability 0.42, style 0.35), "
     "иначе edge-tts ru-RU-DmitryNeural / ru-RU-SvetlanaNeural, темп +10%."
 )
 TTS_INSTRUCTION_EN = "Local CPU voice (Kokoro / edge-tts)."

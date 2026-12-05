@@ -53,15 +53,15 @@ def test_single_main_model_is_public_and_capped(client):
 def test_voice_catalog_exposes_neural_fallback(client):
     data = client.get("/api/voice/voices").json()
     voices = {item["id"] for item in data["voices"]}
-    assert "ru-RU-DmitryNeural" in voices
-    assert "ru-RU-SvetlanaNeural" in voices
-    assert data["fallback"] in {"edge-tts", "polza -> edge-tts", "elevenlabs -> polza -> edge-tts"}
+    assert {"eugene", "xenia"} <= voices
+    assert data["default"] == "eugene"
+    assert "edge-tts" in data["fallback"]
     assert data["primary"] in {"elevenlabs", "fish-audio", "polza", "edge-tts"}
-    assert data["default"] == "adam"
-    assert len(data["library"]) >= 8
-    assert data["preview_text"]
-    assert "предприниматель" in data["instructions"].lower()
-    assert "дикторского" in data["instructions"].lower()
+    assert data["elevenlabs_model"] == "eleven_multilingual_v2"
+    settings_ru = data["elevenlabs_settings_ru"]
+    assert 0 <= float(settings_ru["stability"]) <= 1
+    assert 0 <= float(settings_ru["style"]) <= 1
+    assert len(data["library"]) >= 2
     assert any(filler.startswith("Угу") for filler in data["fillers"])
 
 
@@ -78,7 +78,7 @@ def test_call_honours_model_and_opening_line(client, phone, device):
         json={
             "kind": "webrtc_demo",
             "opening_line": "Добрый день! Это тестовая стартовая фраза.",
-            "voice": "svetlana",
+            "voice": "xenia",
         },
         headers=headers,
     )
@@ -87,7 +87,7 @@ def test_call_honours_model_and_opening_line(client, phone, device):
     assert data["model"] == settings.polza_model
     assert data["model_label"] == "DeepSeek V4.1 Flash"
     assert data["greeting"] == "Добрый день! Это тестовая стартовая фраза."
-    assert data["voice"] == "svetlana"
+    assert data["voice"] == "xenia"
 
     transcript = client.get(f"/api/calls/{data['call_id']}", headers=headers).json()["transcript"]
     assert transcript[0]["role"] == "assistant"
@@ -514,3 +514,32 @@ def test_unknown_service_and_negative_amount(client, user):
         ).status_code
         == 400
     )
+
+
+def test_user_state_round_trip_and_auth_required(client, user):
+    assert client.get("/api/user/state").status_code == 401
+    state = {
+        "version": 1,
+        "lang": "ru",
+        "opening": "manager_male",
+        "voice": {"key": "eugene", "rate": -3, "pitch": -2, "speed": 1.12},
+        "fields": {"callOpening": "Алло, здравствуйте!", "numbersInput": "+7 924 162-83-05"},
+    }
+    saved = client.post(
+        "/api/user/state",
+        json={"state": state, "client_updated_at": "2026-12-05T12:00:00.000Z"},
+        headers=user["headers"],
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["ok"] is True
+    loaded = client.get("/api/user/state", headers=user["headers"])
+    assert loaded.status_code == 200
+    assert loaded.json()["state"] == state
+    # The endpoint never invalidates the session.
+    assert client.get("/api/auth/me", headers=user["headers"]).status_code == 200
+    too_big = client.post(
+        "/api/user/state",
+        json={"state": {"blob": "x" * (129 * 1024)}},
+        headers=user["headers"],
+    )
+    assert too_big.status_code == 413

@@ -63,13 +63,13 @@ services:
         value: iP95p4xoKVk53GoZ742B
       - key: ELEVENLABS_VOICE_RU_FEMALE
         value: cgSgspJ2msm6clMCkdW9
-      # Live-human voice profile: low stability + medium style = no robot gloss.
+      # Live-human voice profile: balanced stability + gentle style = no robot gloss.
       - key: ELEVENLABS_STABILITY
-        value: "0.32"
+        value: "0.42"
       - key: ELEVENLABS_SIMILARITY_BOOST
-        value: "0.85"
+        value: "0.82"
       - key: ELEVENLABS_STYLE
-        value: "0.50"
+        value: "0.35"
       - key: SBP_PHONE
         value: "+7 924 162-83-05"
       - key: ALLOWED_HOSTS

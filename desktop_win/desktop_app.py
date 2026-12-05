@@ -68,6 +68,14 @@ def main() -> None:
 
     import webview
 
+    # Persistent WebView profile: without it pywebview runs in private mode and
+    # localStorage (token, profile, templates, voice, phone list) is wiped on exit.
+    storage_dir = os.path.join(os.path.expanduser("~"), ".aivoice_profile")
+    try:
+        os.makedirs(storage_dir, exist_ok=True)
+    except OSError:
+        storage_dir = str(APP_DATA)
+
     webview.create_window(
         APP_NAME,
         target,
@@ -77,7 +85,7 @@ def main() -> None:
         background_color="#080A0F",
         text_select=True,
     )
-    webview.start(debug=False)
+    webview.start(private_mode=False, storage_path=storage_dir)
 
 
 if __name__ == "__main__":

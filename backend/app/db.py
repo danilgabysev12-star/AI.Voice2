@@ -17,7 +17,7 @@ except ImportError:  # pragma: no cover
     asyncpg = None
 
 log = logging.getLogger("dvoice.db")
-CATALOG_VERSION = "aivoice-2026-12-v7"
+CATALOG_VERSION = "aivoice-2026-12-v8"
 
 
 class IntegrityError(Exception):
@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS users (
     is_banned     INTEGER NOT NULL DEFAULT 0 CHECK (is_banned IN (0,1)),
     ban_reason    TEXT,
     token_version INTEGER NOT NULL DEFAULT 0,
+    settings_json TEXT NOT NULL DEFAULT '',
     created_at    TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS phone_verifications (
@@ -281,6 +282,7 @@ CREATE TABLE IF NOT EXISTS users (
     is_banned     INTEGER NOT NULL DEFAULT 0 CHECK (is_banned IN (0,1)),
     ban_reason    TEXT,
     token_version INTEGER NOT NULL DEFAULT 0,
+    settings_json TEXT NOT NULL DEFAULT '',
     created_at    TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS phone_verifications (
@@ -451,6 +453,7 @@ async def _init_sqlite() -> None:
         for table, column, ddl in (
             ("users", "is_banned", "ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0"),
             ("users", "ban_reason", "ALTER TABLE users ADD COLUMN ban_reason TEXT"),
+            ("users", "settings_json", "ALTER TABLE users ADD COLUMN settings_json TEXT NOT NULL DEFAULT ''"),
             ("orders", "quantity", "ALTER TABLE orders ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1"),
             ("calls", "model", "ALTER TABLE calls ADD COLUMN model TEXT NOT NULL DEFAULT ''"),
             ("calls", "phone", "ALTER TABLE calls ADD COLUMN phone TEXT NOT NULL DEFAULT ''"),
@@ -484,6 +487,7 @@ async def _init_postgres() -> None:
         await raw.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS quantity INTEGER NOT NULL DEFAULT 1")
         await raw.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned INTEGER NOT NULL DEFAULT 0")
         await raw.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT")
+        await raw.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS settings_json TEXT NOT NULL DEFAULT ''")
         await raw.execute("ALTER TABLE calls ADD COLUMN IF NOT EXISTS model TEXT NOT NULL DEFAULT ''")
         await raw.execute("ALTER TABLE calls ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT ''")
         await raw.execute("ALTER TABLE calls ADD COLUMN IF NOT EXISTS outcome TEXT NOT NULL DEFAULT ''")

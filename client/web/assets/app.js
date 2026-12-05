@@ -11,39 +11,88 @@
   /* ---------------- durable browser storage ----------------
      Everything the user typed or chose lives in localStorage forever. It is
      never cleared on tab close, reload, Render 502/503 wake-ups or network
-     errors — only the explicit «Выйти» button removes the auth keys. */
-  const AUTH_KEYS = ['dv_token', 'dv_user', 'dv_entitlements', 'dv_logged_in'];
+     errors — only the explicit «Выйти» button removes the auth keys.
+     Canonical keys are aivoice_token / aivoice_user / aivoice_draft_settings;
+     the legacy dv_* keys are mirrored for backwards compatibility. */
+  const AUTH_KEYS = [
+    'dv_token', 'dv_user', 'dv_entitlements', 'dv_logged_in',
+    'aivoice_token', 'aivoice_user', 'aivoice_entitlements', 'aivoice_logged_in'
+  ];
+  const DRAFT_KEY = 'aivoice_draft_settings';
+  const STORAGE_MIRROR = {
+    dv_token: 'aivoice_token',
+    dv_user: 'aivoice_user',
+    dv_entitlements: 'aivoice_entitlements',
+    dv_logged_in: 'aivoice_logged_in'
+  };
 
   function lsGet(key, fallback = '') {
     try {
       const value = localStorage.getItem(key);
-      return value == null ? fallback : value;
+      if (value != null) return value;
+      const alias = STORAGE_MIRROR[key];
+      if (alias) {
+        const mirrored = localStorage.getItem(alias);
+        if (mirrored != null) return mirrored;
+      }
+      return fallback;
     } catch (_) { return fallback; }
   }
   function lsSet(key, value) {
     try { localStorage.setItem(key, String(value)); } catch (_) { /* private mode */ }
+    const alias = STORAGE_MIRROR[key];
+    if (alias) {
+      try { localStorage.setItem(alias, String(value)); } catch (_) { /* private mode */ }
+    }
   }
   function lsRemove(key) {
     try { localStorage.removeItem(key); } catch (_) { /* private mode */ }
+    const alias = STORAGE_MIRROR[key];
+    if (alias) {
+      try { localStorage.removeItem(alias); } catch (_) { /* private mode */ }
+    }
   }
   function lsGetJSON(key, fallback) {
     try {
-      const raw = localStorage.getItem(key);
+      let raw = localStorage.getItem(key);
+      if (!raw) {
+        const alias = STORAGE_MIRROR[key];
+        if (alias) raw = localStorage.getItem(alias);
+      }
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
       return parsed == null ? fallback : parsed;
     } catch (_) { return fallback; }
   }
   function lsSetJSON(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* private mode */ }
+    const raw = JSON.stringify(value);
+    try { localStorage.setItem(key, raw); } catch (_) { /* private mode */ }
+    const alias = STORAGE_MIRROR[key];
+    if (alias) {
+      try { localStorage.setItem(alias, raw); } catch (_) { /* private mode */ }
+    }
   }
   function lsNumber(key, fallback) {
     const value = Number(lsGet(key, ''));
     return Number.isFinite(value) ? value : fallback;
   }
   function readCachedUser() {
-    const user = lsGetJSON('dv_user', null);
+    const user = lsGetJSON('aivoice_user', null) || lsGetJSON('dv_user', null);
     return user && typeof user === 'object' && user.phone ? user : null;
+  }
+
+  /* Copy legacy dv_* auth keys to the canonical aivoice_* names once, without
+     ever deleting the originals. Runs before any autosave handler is attached. */
+  function migrateLegacyStorage() {
+    try {
+      Object.keys(STORAGE_MIRROR).forEach((legacy) => {
+        const canonical = STORAGE_MIRROR[legacy];
+        const oldValue = localStorage.getItem(legacy);
+        const newValue = localStorage.getItem(canonical);
+        if (oldValue != null && newValue == null) localStorage.setItem(canonical, oldValue);
+        else if (newValue != null && oldValue == null) localStorage.setItem(legacy, newValue);
+      });
+    } catch (_) { /* private mode: nothing to migrate */ }
   }
   function readCachedShare() {
     const saved = lsGetJSON('dv_share_demos', null);
@@ -75,6 +124,18 @@
   const FALLBACK_BANKS = ['Сбербанк', 'Т-Банк', 'Альфа-Банк', 'ВТБ', 'Райффайзен', 'Другой банк'];
 
   const FALLBACK_OPENINGS = [
+    {
+      id: 'manager_male',
+      label: 'Менеджер Алексей · демо-сайт',
+      text: 'Алло, здравствуйте! Меня Алексей зовут, я менеджер веб-студии. Мы вашу компанию на картах посмотрели — у вас отличные отзывы, но пока нет современного сайта. Мы уже собрали бесплатный макет под вашу нишу — давайте скину ссылку в WhatsApp, посмотрите без обязательств?',
+      text_en: "Hello! My name is Alex, I'm a manager at a web studio. We looked up your company on the maps — great reviews, but no modern website yet. We've already built a free demo site for your niche — can I send you the link on WhatsApp so you can take a look, no strings attached?"
+    },
+    {
+      id: 'manager_female',
+      label: 'Менеджер Анна · демо-сайт',
+      text: 'Алло, здравствуйте! Меня Анна зовут, я менеджер веб-студии. Мы вашу компанию на картах посмотрели — у вас отличные отзывы, но пока нет современного сайта. Мы уже собрали бесплатный макет под вашу нишу — давайте скину ссылку в WhatsApp, посмотрите без обязательств?',
+      text_en: "Hello! My name is Anna, I'm a manager at a web studio. We looked up your company on the maps — great reviews, but no modern website yet. We've already built a free demo site for your niche — can I send you the link on WhatsApp so you can take a look, no strings attached?"
+    },
     {
       id: 'sales_web',
       label: 'Продажа сайтов и ИИ',
@@ -140,7 +201,7 @@
 
 
   const state = {
-    token: lsGet('dv_token', ''),
+    token: lsGet('aivoice_token', lsGet('dv_token', '')),
     lang: lsGet('dv_lang', 'ru') === 'en' ? 'en' : 'ru',
     user: readCachedUser(),
     entitlements: lsGetJSON('dv_entitlements', null),
@@ -148,7 +209,7 @@
     meta: null,
     catalog: { services: FALLBACK_SERVICES, banks: FALLBACK_BANKS, sbp_phone: '+7 924 162-83-05', max_quantity: 25 },
     openings: FALLBACK_OPENINGS,
-    opening: lsGet('dv_opening', 'sales_web'),
+    opening: lsGet('dv_opening', 'manager_male'),
     voices: [],
     voiceLibrary: [],
     deviceId: '',
@@ -230,6 +291,11 @@
   }
 
   function restorePersistedFields() {
+    // 1) Full draft snapshot first (aivoice_draft_settings): templates, prompt,
+    //    voice, language and the phone list as one human-readable document.
+    restoreDraftSettings();
+    // 2) Per-field copies override the snapshot — they are written on every
+    //    keystroke, so they are always the freshest values on this device.
     PERSIST_FIELDS.forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -242,11 +308,73 @@
     });
     // The opening phrase is stored separately per interface language, so a
     // custom RU script is not translated away and vice versa.
-    restoreOpeningForLang(state.lang);
+    if (!restoreOpeningForLang(state.lang)) {
+      const preset = (state.openings || []).find((item) => item.id === state.opening);
+      const field = document.getElementById('callOpening');
+      if (field && preset && !field.value) field.value = openingText(preset, state.lang);
+    }
     const select = document.getElementById('voiceSelect');
     if (select && state.voice.key && Array.from(select.options).some((option) => option.value === state.voice.key)) {
       select.value = state.voice.key;
     }
+  }
+
+  /* ---------------- full draft snapshot (aivoice_draft_settings) ---------------- */
+  function readDraftSettings() {
+    const draft = lsGetJSON(DRAFT_KEY, null);
+    return draft && typeof draft === 'object' ? draft : null;
+  }
+
+  function restoreDraftSettings() {
+    const draft = readDraftSettings();
+    if (!draft) return false;
+    const fields = draft.fields && typeof draft.fields === 'object' ? draft.fields : {};
+    Object.keys(fields).forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el || !PERSIST_FIELDS.has(id)) return;
+      if (el.type === 'checkbox') el.checked = fields[id] === true || fields[id] === '1' || fields[id] === 'true';
+      else if (el.tagName === 'SELECT') {
+        const value = String(fields[id]);
+        if (Array.from(el.options).some((option) => option.value === value)) el.value = value;
+      } else el.value = String(fields[id] == null ? '' : fields[id]);
+    });
+    const voice = draft.voice && typeof draft.voice === 'object' ? draft.voice : null;
+    if (voice) {
+      if (voice.key) state.voice.key = String(voice.key);
+      if (Number.isFinite(Number(voice.rate))) state.voice.rate = Number(voice.rate);
+      if (Number.isFinite(Number(voice.pitch))) state.voice.pitch = Number(voice.pitch);
+      if (Number.isFinite(Number(voice.speed))) state.voice.speed = Number(voice.speed);
+    }
+    if (draft.lang === 'en' || draft.lang === 'ru') state.lang = draft.lang;
+    if (draft.opening) state.opening = String(draft.opening);
+    return true;
+  }
+
+  function collectDraftSettings() {
+    const fields = {};
+    PERSIST_FIELDS.forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      fields[id] = el.type === 'checkbox' ? Boolean(el.checked) : String(el.value == null ? '' : el.value);
+    });
+    return {
+      version: 1,
+      updated_at: new Date().toISOString(),
+      lang: state.lang,
+      opening: state.opening,
+      voice: {
+        key: state.voice.key,
+        rate: state.voice.rate,
+        pitch: state.voice.pitch,
+        speed: state.voice.speed
+      },
+      fields
+    };
+  }
+
+  function saveDraftSettings() {
+    // Never touch auth keys here: a partial draft must not look like a logout.
+    lsSetJSON(DRAFT_KEY, collectDraftSettings());
   }
 
   function bindFieldPersistence() {
@@ -256,12 +384,15 @@
       persistField(el);
       if (el.id === 'callOpening') saveOpeningForLang(state.lang);
       if (el.id === 'voiceSelect') readVoiceControls();
+      saveDraftSettings();
+      scheduleStateSync();
     };
     document.addEventListener('input', handler, true);
     document.addEventListener('change', handler, true);
     window.addEventListener('beforeunload', () => {
       PERSIST_FIELDS.forEach((id) => persistField(document.getElementById(id)));
       saveOpeningForLang(state.lang);
+      saveDraftSettings();
     });
   }
 
@@ -274,6 +405,99 @@
 
   function forgetSessionStorage() {
     AUTH_KEYS.forEach(lsRemove);
+  }
+
+  /* ---------------- cloud backup of the cabinet state ----------------
+     POST/GET /api/user/state keeps templates, prompt, voice, language and the
+     phone list in users.settings_json (PostgreSQL/Neon). Failures are silent:
+     localStorage is the primary copy and a Render 502/503 must never log the
+     user out or erase the draft. */
+  let stateSyncTimer = 0;
+  let stateSyncBusy = false;
+  let stateSyncPending = false;
+
+  function scheduleStateSync() {
+    if (!state.token) return;
+    if (stateSyncTimer) clearTimeout(stateSyncTimer);
+    stateSyncTimer = setTimeout(() => { stateSyncTimer = 0; pushStateToCloud(); }, 1200);
+  }
+
+  async function pushStateToCloud() {
+    if (!state.token) return;
+    if (stateSyncBusy) { stateSyncPending = true; return; }
+    stateSyncBusy = true;
+    try {
+      await api('/api/user/state', {
+        method: 'POST',
+        keepSession: true,
+        body: { state: collectDraftSettings(), client_updated_at: new Date().toISOString() }
+      });
+    } catch (_) {
+      // Offline, timeout or a Render wake-up 502/503: keep the token and draft.
+    } finally {
+      stateSyncBusy = false;
+      if (stateSyncPending) {
+        stateSyncPending = false;
+        scheduleStateSync();
+      }
+    }
+  }
+
+  function applyCloudState(cloud) {
+    if (!cloud || typeof cloud !== 'object') return false;
+    const local = readDraftSettings();
+    const localAt = Date.parse(local && local.updated_at ? local.updated_at : '') || 0;
+    const cloudAt = Date.parse(cloud.updated_at ? cloud.updated_at : '') || 0;
+    if (local && localAt >= cloudAt) return false;
+    const fields = cloud.fields && typeof cloud.fields === 'object' ? cloud.fields : {};
+    Object.keys(fields).forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el || !PERSIST_FIELDS.has(id)) return;
+      if (el.type === 'checkbox') el.checked = fields[id] === true || fields[id] === '1' || fields[id] === 'true';
+      else if (el.tagName === 'SELECT') {
+        const value = String(fields[id]);
+        if (Array.from(el.options).some((option) => option.value === value)) el.value = value;
+      } else el.value = String(fields[id] == null ? '' : fields[id]);
+      persistField(el);
+    });
+    const voice = cloud.voice && typeof cloud.voice === 'object' ? cloud.voice : null;
+    if (voice) {
+      if (voice.key) state.voice.key = String(voice.key);
+      if (Number.isFinite(Number(voice.rate))) state.voice.rate = Number(voice.rate);
+      if (Number.isFinite(Number(voice.pitch))) state.voice.pitch = Number(voice.pitch);
+      if (Number.isFinite(Number(voice.speed))) state.voice.speed = Number(voice.speed);
+      lsSet('dv_voice_key', state.voice.key);
+      lsSet('dv_voice_rate', state.voice.rate);
+      lsSet('dv_voice_pitch', state.voice.pitch);
+      lsSet('dv_voice_speed', state.voice.speed);
+    }
+    const langChanged = (cloud.lang === 'en' || cloud.lang === 'ru') && cloud.lang !== state.lang;
+    if (cloud.lang === 'en' || cloud.lang === 'ru') state.lang = cloud.lang;
+    if (cloud.opening) {
+      state.opening = String(cloud.opening);
+      lsSet('dv_opening', state.opening);
+    }
+    saveDraftSettings();
+    if (langChanged) applyLang();
+    else {
+      renderOpeningPresets();
+      renderVoiceOptions();
+      readVoiceControls();
+    }
+    return true;
+  }
+
+  async function loadCloudState() {
+    if (!state.token) return false;
+    try {
+      const data = await api('/api/user/state', { keepSession: true });
+      const applied = applyCloudState(data && data.state);
+      if (applied) toast('Настройки восстановлены из облака');
+      return applied;
+    } catch (_) {
+      // 401 is handled by api(); 5xx/timeouts keep the local session intact.
+      return false;
+    }
   }
 
   function persistDemoHistory() {
@@ -848,11 +1072,11 @@
     if (logout) logout.textContent = en ? 'Sign out' : 'Выйти';
     el.classList.remove('hidden');
     document.body.classList.add('ban-active');
-    // Drop the dead token: every protected endpoint returns 403 for a banned user.
+    // Drop the dead token from this tab, but keep the persisted copy: only an
+    // explicit «Выйти» or a real 401 may erase aivoice_token from storage.
     state.token = '';
     state.user = null;
     state.authExpired = false;
-    forgetSessionStorage();
   }
 
   function storeSession(data) {
@@ -866,6 +1090,7 @@
     loadOrders();
     refreshDialPlan();
     if (state.tab === 'reports') loadReports();
+    loadCloudState().then((applied) => { if (!applied) scheduleStateSync(); });
   }
 
   async function restoreSession() {
@@ -881,6 +1106,7 @@
       if (isAdmin()) loadAdmin();
       loadOrders();
       refreshDialPlan();
+      await loadCloudState();
     } catch (error) {
       // 502/503 while Render wakes up, offline, timeouts — keep the cached
       // session and every saved field. Only a real 401 asks for a re-login.
@@ -1005,7 +1231,7 @@
   function renderOpeningPresets() {
     const box = $('#openingPresets');
     if (!box) return;
-    const labelsEn = { sales_web: 'Website & AI sales', sales_ai: 'AI services', cold: 'Cold outreach', warm: 'Warm lead', callback: 'Client callback', inbound: 'Inbound / support', followup: 'After presentation' };
+    const labelsEn = { manager_male: 'Manager Alex · demo site', manager_female: 'Manager Anna · demo site', sales_web: 'Website & AI sales', sales_ai: 'AI services', cold: 'Cold outreach', warm: 'Warm lead', callback: 'Client callback', inbound: 'Inbound / support', followup: 'After presentation' };
     box.innerHTML = '';
     state.openings.forEach((preset) => {
       const button = document.createElement('button');
@@ -1931,6 +2157,27 @@
 
     const actions = document.createElement('div');
     actions.className = 'line-actions';
+
+    // One-click demo delivery straight from the line card: the manager can send
+    // the finished demo site to the client without retyping the number.
+    const outreach = document.createElement('div');
+    outreach.className = 'line-outreach';
+    const wa = document.createElement('button');
+    wa.type = 'button';
+    wa.className = 'btn wa-btn outreach-btn';
+    wa.textContent = '💬 Отправить демо в WhatsApp';
+    wa.title = t('Готовое сообщение со ссылкой на демо-сайт от Алексея');
+    wa.disabled = true;
+    wa.addEventListener('click', () => openWhatsAppFor(line.phone || (line.el && line.el.input ? line.el.input.value : '')));
+    const tg = document.createElement('button');
+    tg.type = 'button';
+    tg.className = 'btn tg-btn outreach-btn';
+    tg.textContent = '✈️ Отправить демо в Telegram';
+    tg.title = t('Открыть Telegram и скопировать сообщение от Алексея со ссылкой на демо');
+    tg.disabled = true;
+    tg.addEventListener('click', () => openTelegramFor(line.phone || (line.el && line.el.input ? line.el.input.value : '')));
+    outreach.append(wa, tg);
+
     const listen = document.createElement('button');
     listen.type = 'button';
     listen.className = 'btn ghost sm listen-btn';
@@ -1953,9 +2200,9 @@
     reset.addEventListener('click', () => resetLine(line.index));
     actions.append(listen, mic, reset);
 
-    card.append(head, timer, phone, subs, composer, actions);
+    card.append(head, timer, phone, subs, composer, outreach, actions);
     line.el = {
-      card, status, timer, phone, subs, empty, input, send, listen, mic, reset
+      card, status, timer, phone, subs, empty, input, send, listen, mic, reset, wa, tg
     };
     updateLineUI(line);
     return card;
@@ -1966,6 +2213,8 @@
     const el = line.el;
     el.timer.textContent = formatTime(line.elapsed || 0);
     el.phone.textContent = line.phone ? formatPhone(line.phone) : t('Номер не задан');
+    if (el.wa) el.wa.disabled = !line.phone;
+    if (el.tg) el.tg.disabled = !line.phone;
     const labels = state.lang === 'en'
       ? {
         idle: 'Free', dialing: 'Connecting', speaking: 'AI speaking', listening: 'Listening',
@@ -2186,10 +2435,10 @@
     const link = demoLink(kind);
     const name = demoBusinessName(kind);
     return [
-      'Здравствуйте! Это Данил, студия AI.Voice.',
-      `Сделал персональный демо-сайт для «${name}»: ${link}`,
-      'Посмотрите 30 секунд — услуги, цены и мобильная версия уже готовы.',
-      'Если понравится, за 1–2 дня доработаю под ваш бизнес: домен, формы заявок и ИИ-ассистент для звонков.',
+      'Здравствуйте! Это Алексей, менеджер веб-студии AI.Voice.',
+      `Мы подготовили бесплатный готовый демо-сайт для «${name}»: ${link}`,
+      'Посмотрите 30 секунд — услуги, цены и мобильная версия уже готовы, без обязательств.',
+      'Если понравится, доработаю под ваш бизнес: домен, формы заявок и ИИ-ассистент для звонков.',
       'Сайт — от 30 000 ₽, ИИ-ассистент — от 2 990 ₽ в месяц. Когда удобно обсудить?'
     ].join('\n');
   }
@@ -3013,15 +3262,15 @@
       if (call.phone) {
         const wa = document.createElement('button');
         wa.type = 'button';
-        wa.className = 'btn ghost sm';
-        wa.textContent = '💬 WhatsApp';
-        wa.title = 'Отправить оффер с демо-сайтом в WhatsApp';
+        wa.className = 'btn wa-btn outreach-btn';
+        wa.textContent = '💬 Отправить демо в WhatsApp';
+        wa.title = 'Отправить готовое сообщение с демо-сайтом в WhatsApp';
         wa.addEventListener('click', (event) => { event.stopPropagation(); openWhatsAppFor(call.phone); });
         const tg = document.createElement('button');
         tg.type = 'button';
-        tg.className = 'btn ghost sm';
-        tg.textContent = '✈️ Telegram';
-        tg.title = 'Открыть чат в Telegram и скопировать оффер с демо-сайтом';
+        tg.className = 'btn tg-btn outreach-btn';
+        tg.textContent = '✈️ Отправить демо в Telegram';
+        tg.title = 'Открыть чат в Telegram и скопировать готовое сообщение от Алексея со ссылкой на демо-сайт';
         tg.addEventListener('click', (event) => { event.stopPropagation(); openTelegramFor(call.phone); });
         outreach.append(wa, tg);
       } else {
@@ -4144,9 +4393,12 @@
 
   /* ---------------- boot ---------------- */
   async function boot() {
+    // Restore auth + every saved field BEFORE any autosave handler is attached,
+    // otherwise a default value could overwrite the stored draft on first paint.
+    migrateLegacyStorage();
+    restorePersistedFields();
     bindEvents();
     bindDownloadLinks();
-    restorePersistedFields();
     bindFieldPersistence();
     showOutreachBoxes();
     renderDemoHistory();
