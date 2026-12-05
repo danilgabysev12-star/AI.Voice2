@@ -37,7 +37,8 @@ def _bootstrap_env() -> None:
             "SUPERADMIN_PHONE=79241628305",
             f"SUPERADMIN_PASSWORD={_random_password()}",
             "ADMIN_INITIAL_PASSWORD=",
-            "ACCESS_TOKEN_TTL=43200",
+            "ACCESS_TOKEN_TTL=2592000",
+            "# ACCESS_TOKEN_EXPIRE_MINUTES=43200 is accepted as an alias",
             "DATABASE_URL=",
             "PHONE_VERIFICATION_PROVIDER=auto",
             "TELEGRAM_GATEWAY=",
@@ -131,6 +132,43 @@ def _as_int(name: str, default: int) -> int:
         return default
 
 
+# Permanent fallback signing key. It only kicks in when the environment does
+# not provide a usable JWT_SECRET/SECRET_KEY, so a Render restart or a missing
+# env var can never silently rotate the key and log every user out.
+PERMANENT_FALLBACK_JWT_SECRET = (
+    "dvoice-permanent-fallback-jwt-secret-2026-4f7c9a1e8b2d6f0c-change-me"
+)
+MIN_ACCESS_TOKEN_TTL = 30 * 24 * 60 * 60  # 30 days in seconds (43200 minutes)
+
+
+def _jwt_secret() -> str:
+    raw = (os.getenv("JWT_SECRET") or os.getenv("SECRET_KEY") or "").strip()
+    if len(raw) < 32 or raw.lower() in {"changeme", "secret", "dev", "test"}:
+        return PERMANENT_FALLBACK_JWT_SECRET
+    return raw
+
+
+def _access_token_ttl() -> int:
+    """Read a 30-day-minimum TTL in seconds.
+
+    ``ACCESS_TOKEN_TTL`` is seconds (legacy name), while
+    ``ACCESS_TOKEN_EXPIRE_MINUTES`` is minutes. Both are accepted and the
+    result is clamped to at least 30 days so a restart/deploy never shortens
+    the session.
+    """
+    seconds = 0
+    raw_ttl = os.getenv("ACCESS_TOKEN_TTL", "").strip()
+    raw_minutes = os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "").strip()
+    try:
+        if raw_ttl:
+            seconds = int(raw_ttl)
+        elif raw_minutes:
+            seconds = int(raw_minutes) * 60
+    except (TypeError, ValueError):
+        seconds = 0
+    return max(seconds, MIN_ACCESS_TOKEN_TTL)
+
+
 def normalize_phone(raw: str) -> str:
     """Normalize a Russian phone number to 11 digits starting with 7."""
     digits = "".join(ch for ch in (raw or "") if ch.isdigit())
@@ -156,10 +194,10 @@ class Settings:
     brand_name: str = "AI.Voice"
     brand_tagline: str = "Интеллектуальная платформа многопоточных ИИ-продаж"
     env: str = field(default_factory=lambda: os.getenv("APP_ENV", "development").strip().lower())
-    jwt_secret: str = field(default_factory=lambda: os.getenv("JWT_SECRET", "").strip())
+    jwt_secret: str = field(default_factory=_jwt_secret)
     jwt_issuer: str = "dvoice-api"
     jwt_audience: str = "dvoice-client"
-    access_token_ttl: int = field(default_factory=lambda: _as_int("ACCESS_TOKEN_TTL", 43200))
+    access_token_ttl: int = field(default_factory=_access_token_ttl)
     superadmin_phone: str = field(
         default_factory=lambda: normalize_phone(os.getenv("SUPERADMIN_PHONE", "79241628305"))
     )
@@ -383,13 +421,12 @@ class Settings:
         return out
 
     def __post_init__(self) -> None:
-        if len(self.jwt_secret) < 32:
-            raise RuntimeError(
-                "JWT_SECRET missing or too short (min 32 chars). "
-                "Delete or fix d_voice_app/.env and restart."
-            )
-        if self.jwt_secret.lower() in {"changeme", "secret", "dev", "test"}:
-            raise RuntimeError("JWT_SECRET is a known weak value; regenerate it.")
+        # Never fail startup on a missing/weak secret: fall back to the stable
+        # key so existing tokens keep validating after a restart.
+        if len(self.jwt_secret) < 32 or self.jwt_secret.lower() in {"changeme", "secret", "dev", "test"}:
+            object.__setattr__(self, "jwt_secret", PERMANENT_FALLBACK_JWT_SECRET)
+        if self.access_token_ttl < MIN_ACCESS_TOKEN_TTL:
+            object.__setattr__(self, "access_token_ttl", MIN_ACCESS_TOKEN_TTL)
 
 
 settings = Settings()

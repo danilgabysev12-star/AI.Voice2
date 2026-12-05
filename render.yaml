@@ -17,6 +17,9 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      # Keep users signed in for 30 days across Render sleep/restart cycles.
+      - key: ACCESS_TOKEN_TTL
+        value: "2592000"
       - key: SUPERADMIN_PHONE
         value: "79241628305"
       - key: SUPERADMIN_PASSWORD

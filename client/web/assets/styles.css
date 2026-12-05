@@ -1383,3 +1383,31 @@ body.ban-active { overflow: hidden; }
 @media (max-width: 720px) {
   .outreach-row .btn { flex: 1 1 auto; }
 }
+
+/* Persistent demo-site and subtitle history (localStorage-backed). */
+.demo-history-card,
+.transcript-history-card { margin-top: 18px; padding: 18px 20px; }
+.demo-history,
+.transcript-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.demo-history-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(8, 10, 16, .45);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 13px;
+}
+.demo-history-item:hover { border-color: var(--line-strong); }
+.demo-history-item span { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.transcript-history .bubble { max-width: 88%; }
+

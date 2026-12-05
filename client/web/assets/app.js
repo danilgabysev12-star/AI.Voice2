@@ -8,6 +8,55 @@
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  /* ---------------- durable browser storage ----------------
+     Everything the user typed or chose lives in localStorage forever. It is
+     never cleared on tab close, reload, Render 502/503 wake-ups or network
+     errors — only the explicit «Выйти» button removes the auth keys. */
+  const AUTH_KEYS = ['dv_token', 'dv_user', 'dv_entitlements', 'dv_logged_in'];
+
+  function lsGet(key, fallback = '') {
+    try {
+      const value = localStorage.getItem(key);
+      return value == null ? fallback : value;
+    } catch (_) { return fallback; }
+  }
+  function lsSet(key, value) {
+    try { localStorage.setItem(key, String(value)); } catch (_) { /* private mode */ }
+  }
+  function lsRemove(key) {
+    try { localStorage.removeItem(key); } catch (_) { /* private mode */ }
+  }
+  function lsGetJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return parsed == null ? fallback : parsed;
+    } catch (_) { return fallback; }
+  }
+  function lsSetJSON(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* private mode */ }
+  }
+  function lsNumber(key, fallback) {
+    const value = Number(lsGet(key, ''));
+    return Number.isFinite(value) ? value : fallback;
+  }
+  function readCachedUser() {
+    const user = lsGetJSON('dv_user', null);
+    return user && typeof user === 'object' && user.phone ? user : null;
+  }
+  function readCachedShare() {
+    const saved = lsGetJSON('dv_share_demos', null);
+    const out = { mockup: null, vip: null };
+    if (saved && typeof saved === 'object') {
+      ['mockup', 'vip'].forEach((kind) => {
+        const item = saved[kind];
+        if (item && item.url) out[kind] = item;
+      });
+    }
+    return out;
+  }
+
   const FALLBACK_SERVICES = [
     { id: 'trial', title: 'Тест-драйв AI.Voice', subtitle: '1 тестовый звонок · 1 линия · строго 1 раз на номер', price: 0, unit: 'раз', kind: 'trial', badge: 'Бесплатно · 1 раз', features: ['1 тестовый звонок', 'Строго 1 раз на номер', '1 активная линия', 'Живой нейроголос и отчёт'] },
     { id: 'freelancer', title: 'Тариф «Фрилансер»', subtitle: 'До 10 звонков в день · 1 активная линия', price: 2990, unit: 'мес', kind: 'tariff', calls_per_day: 10, lines: 1, badge: 'Старт', features: ['До 10 звонков в день', '1 активная линия', 'Живой нейроголос', 'Отчёты и расшифровки'] },
@@ -91,14 +140,15 @@
 
 
   const state = {
-    token: localStorage.getItem('dv_token') || '',
-    lang: localStorage.getItem('dv_lang') === 'en' ? 'en' : 'ru',
-    user: null,
-    entitlements: null,
+    token: lsGet('dv_token', ''),
+    lang: lsGet('dv_lang', 'ru') === 'en' ? 'en' : 'ru',
+    user: readCachedUser(),
+    entitlements: lsGetJSON('dv_entitlements', null),
+    authExpired: false,
     meta: null,
     catalog: { services: FALLBACK_SERVICES, banks: FALLBACK_BANKS, sbp_phone: '+7 924 162-83-05', max_quantity: 25 },
     openings: FALLBACK_OPENINGS,
-    opening: localStorage.getItem('dv_opening') || 'sales_web',
+    opening: lsGet('dv_opening', 'sales_web'),
     voices: [],
     voiceLibrary: [],
     deviceId: '',
@@ -106,10 +156,15 @@
     authMode: 'login',
     verification: { id: '', provider: '', poll: 0, codeSent: false },
     pendingOrder: null,
-    supportSession: localStorage.getItem('dv_support_session') || '',
+    supportSession: lsGet('dv_support_session', ''),
     supportBusy: false,
     order: { service: null, bank: null, order: null, quantity: 1 },
-    voice: { key: 'eugene', rate: -3, pitch: -2, speed: 1.12 },
+    voice: {
+      key: lsGet('dv_voice_key', 'eugene'),
+      rate: lsNumber('dv_voice_rate', -3),
+      pitch: lsNumber('dv_voice_pitch', -2),
+      speed: lsNumber('dv_voice_speed', 1.12)
+    },
     dial: {
       lines: [],
       active: 1,
@@ -119,11 +174,13 @@
       queue: [],
       running: false,
       timer: 0,
-      mode: localStorage.getItem('dv_call_mode') === 'sim' ? 'sim' : 'phone',
+      mode: lsGet('dv_call_mode', 'phone') === 'sim' ? 'sim' : 'phone',
       phonePoll: 0,
       phonePollBusy: false
     },
-    share: { mockup: null, vip: null },
+    share: readCachedShare(),
+    demoHistory: lsGetJSON('dv_demo_history', []),
+    transcriptHistory: lsGetJSON('dv_transcript_history', []),
     audio: { el: null, url: '', line: 0, token: 0, text: '', cache: new Map(), provider: '', noise: null },
     reports: { outcome: 'all', tag: 'all', loaded: false, calls: [] },
     currentCall: null,
@@ -134,6 +191,99 @@
     heroTimerId: 0,
     toastTimer: 0
   };
+
+  /* Fields saved on every input/change and restored on DOMContentLoaded. */
+  if (!Array.isArray(state.demoHistory)) state.demoHistory = [];
+  if (!Array.isArray(state.transcriptHistory)) state.transcriptHistory = [];
+
+  const PERSIST_FIELDS = new Set([
+    'numbersInput', 'callOpening', 'voiceSelect', 'voiceRate', 'voicePitch', 'voiceSpeed',
+    'regionSelect', 'ttsToggle', 'knowledgeInput', 'abScriptA', 'abScriptB', 'abEnabled',
+    'supportPrompt', 'callPrompt', 'mockupName', 'mockupNiche', 'mockupAccent',
+    'mockupClientPhone', 'vipKind', 'vipName', 'vipNiche', 'vipAccent', 'vipBrief',
+    'vipClientPhone'
+  ]);
+
+  function fieldStorageKey(id) { return `dv_field_${id}`; }
+  function openingStorageKey(lang) { return `dv_opening_text_${lang === 'en' ? 'en' : 'ru'}`; }
+
+  function persistField(el) {
+    if (!el || !el.id || !PERSIST_FIELDS.has(el.id)) return;
+    if (el.type === 'checkbox') lsSet(fieldStorageKey(el.id), el.checked ? '1' : '0');
+    else lsSet(fieldStorageKey(el.id), el.value);
+  }
+
+  function saveOpeningForLang(lang) {
+    const el = document.getElementById('callOpening');
+    if (!el) return;
+    const value = String(el.value || '');
+    if (value.trim()) lsSet(openingStorageKey(lang || state.lang), value);
+  }
+
+  function restoreOpeningForLang(lang) {
+    const el = document.getElementById('callOpening');
+    if (!el) return false;
+    const value = lsGet(openingStorageKey(lang || state.lang), '');
+    if (!value) return false;
+    el.value = value;
+    return true;
+  }
+
+  function restorePersistedFields() {
+    PERSIST_FIELDS.forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const raw = lsGet(fieldStorageKey(id), null);
+      if (raw == null) return;
+      if (el.type === 'checkbox') el.checked = raw === '1';
+      else if (el.tagName === 'SELECT') {
+        if (Array.from(el.options).some((option) => option.value === raw)) el.value = raw;
+      } else el.value = raw;
+    });
+    // The opening phrase is stored separately per interface language, so a
+    // custom RU script is not translated away and vice versa.
+    restoreOpeningForLang(state.lang);
+    const select = document.getElementById('voiceSelect');
+    if (select && state.voice.key && Array.from(select.options).some((option) => option.value === state.voice.key)) {
+      select.value = state.voice.key;
+    }
+  }
+
+  function bindFieldPersistence() {
+    const handler = (event) => {
+      const el = event.target;
+      if (!el || !el.id || !PERSIST_FIELDS.has(el.id)) return;
+      persistField(el);
+      if (el.id === 'callOpening') saveOpeningForLang(state.lang);
+      if (el.id === 'voiceSelect') readVoiceControls();
+    };
+    document.addEventListener('input', handler, true);
+    document.addEventListener('change', handler, true);
+    window.addEventListener('beforeunload', () => {
+      PERSIST_FIELDS.forEach((id) => persistField(document.getElementById(id)));
+      saveOpeningForLang(state.lang);
+    });
+  }
+
+  function persistSession() {
+    if (state.token) lsSet('dv_token', state.token);
+    lsSetJSON('dv_user', state.user || null);
+    lsSetJSON('dv_entitlements', state.entitlements || null);
+    lsSet('dv_logged_in', state.token ? '1' : '0');
+  }
+
+  function forgetSessionStorage() {
+    AUTH_KEYS.forEach(lsRemove);
+  }
+
+  function persistDemoHistory() {
+    lsSetJSON('dv_demo_history', state.demoHistory.slice(0, 12));
+    lsSetJSON('dv_share_demos', state.share);
+  }
+
+  function persistTranscriptHistory() {
+    lsSetJSON('dv_transcript_history', state.transcriptHistory.slice(-60));
+  }
 
   /* ---------------- utils ---------------- */
   function getDeviceId() {
@@ -490,15 +640,19 @@
     );
     if (matched) {
       state.opening = matched.id;
-      try { localStorage.setItem('dv_opening', matched.id); } catch (_) { /* private mode */ }
+      lsSet('dv_opening', matched.id);
     }
     const active = openingPreset(state.opening) || presetList[0];
     if (!current || matched) {
       field.value = openingText(active, state.lang);
+      saveOpeningForLang(state.lang);
       return;
     }
     const translated = translateScript(current, state.lang);
-    if (translated && translated !== current) field.value = translated;
+    if (translated && translated !== current) {
+      field.value = translated;
+      saveOpeningForLang(state.lang);
+    }
   }
 
   function applyLang() {
@@ -507,7 +661,7 @@
       ? 'AI.Voice — multi-thread AI sales platform'
       : 'AI.Voice — интеллектуальная платформа многопоточных ИИ-продаж';
     $$('.lang-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.lang === state.lang));
-    localStorage.setItem('dv_lang', state.lang);
+    lsSet('dv_lang', state.lang);
     // The opening phrase and every quick preset follow the interface language.
     syncOpeningLanguage();
     applyI18n(document.body);
@@ -587,8 +741,9 @@
     try { data = await response.json(); } catch (_) { /* empty */ }
     if (!response.ok) {
       if (response.status === 401 && state.token && !options.keepSession) {
-        clearSession();
-        toast('Сессия истекла — войдите снова', true);
+        // Never wipe localStorage because of a transient auth/network hiccup.
+        // The persisted token/profile stay until the user presses «Выйти».
+        handleAuthExpired();
       }
       let detail = data.detail;
       if (Array.isArray(detail)) detail = detail.map((d) => d.msg || 'Некорректные данные').join('; ');
@@ -606,7 +761,7 @@
 
   /* ---------------- tabs ---------------- */
   function isAdmin() {
-    return Boolean(state.user && state.user.role === 'SUPER_ADMIN');
+    return Boolean(state.user && state.user.role === 'SUPER_ADMIN' && !state.authExpired);
   }
 
   function switchTab(name, options = {}) {
@@ -635,11 +790,20 @@
   }
 
   /* ---------------- session ---------------- */
+  function handleAuthExpired() {
+    // Keep token + cached profile in localStorage; only the current tab shows
+    // the login form so the user can re-enter the password if truly needed.
+    state.authExpired = true;
+    updateAuthUI();
+    toast('Нужно войти повторно. Поля и настройки сохранены.', true);
+  }
+
   function clearSession() {
     state.token = '';
     state.user = null;
     state.entitlements = null;
-    localStorage.removeItem('dv_token');
+    state.authExpired = false;
+    forgetSessionStorage();
     resetAllLines();
     state.dial.limit = 1;
     state.reports.loaded = false;
@@ -687,14 +851,16 @@
     // Drop the dead token: every protected endpoint returns 403 for a banned user.
     state.token = '';
     state.user = null;
-    try { localStorage.removeItem('dv_token'); } catch (_) { /* private mode */ }
+    state.authExpired = false;
+    forgetSessionStorage();
   }
 
   function storeSession(data) {
     state.token = data.token;
     state.user = data.user;
     state.entitlements = data.entitlements;
-    localStorage.setItem('dv_token', data.token);
+    state.authExpired = false;
+    persistSession();
     updateAuthUI();
     if (isAdmin()) loadAdmin();
     loadOrders();
@@ -704,21 +870,26 @@
 
   async function restoreSession() {
     if (!state.token) return;
+    if (state.user) updateAuthUI();
     try {
       const data = await api('/api/auth/me', { keepSession: true });
-      state.user = data.user;
-      state.entitlements = data.entitlements;
+      state.user = data.user || state.user;
+      state.entitlements = data.entitlements || state.entitlements;
+      state.authExpired = false;
+      persistSession();
       updateAuthUI();
       if (isAdmin()) loadAdmin();
       loadOrders();
       refreshDialPlan();
     } catch (error) {
-      if (error.status === 401) clearSession();
+      // 502/503 while Render wakes up, offline, timeouts — keep the cached
+      // session and every saved field. Only a real 401 asks for a re-login.
+      if (error.status === 401) handleAuthExpired();
     }
   }
 
   function updateAuthUI() {
-    const loggedIn = Boolean(state.user);
+    const loggedIn = Boolean(state.user) && !state.authExpired;
     $('#loginBtn').classList.toggle('hidden', loggedIn);
     $('#userChip').classList.toggle('hidden', !loggedIn);
     $('#callLock').classList.toggle('hidden', loggedIn);
@@ -736,6 +907,8 @@
       $('#userAvatar').textContent = initials(name);
       $('#menuPhone').textContent = formatPhone(state.user.phone);
       $('#menuRole').textContent = state.user.role;
+      renderAccount();
+    } else {
       renderAccount();
     }
     renderPlanNote();
@@ -842,9 +1015,10 @@
       if (preset.id === state.opening) button.classList.add('active');
       button.addEventListener('click', () => {
         state.opening = preset.id;
-        try { localStorage.setItem('dv_opening', preset.id); } catch (_) { /* private mode */ }
+        lsSet('dv_opening', preset.id);
         $$('#openingPresets button').forEach((b) => b.classList.toggle('active', b === button));
         $('#callOpening').value = openingText(preset, state.lang);
+        saveOpeningForLang(state.lang);
       });
       box.appendChild(button);
     });
@@ -872,6 +1046,7 @@
       });
       if (!voices.some((voice) => voice.key === state.voice.key)) {
         state.voice.key = voices[0].key;
+        lsSet('dv_voice_key', state.voice.key);
       }
       select.value = state.voice.key;
       renderVoiceLibrary();
@@ -899,6 +1074,7 @@
     });
     if (!voices.some((voice) => voice.key === state.voice.key)) {
       state.voice.key = voices[0] ? voices[0].key : 'eugene';
+      lsSet('dv_voice_key', state.voice.key);
     }
     select.value = state.voice.key;
   }
@@ -965,6 +1141,7 @@
   function selectVoice(key) {
     state.voice.key = key;
     if ($('#voiceSelect')) $('#voiceSelect').value = key;
+    lsSet('dv_voice_key', key);
     renderVoiceLibrary();
     const note = $('#voiceTestNote');
     const voice = (state.voiceLibrary || []).find((item) => item.key === key);
@@ -1054,10 +1231,16 @@
   }
 
   function readVoiceControls() {
-    state.voice.key = $('#voiceSelect') ? $('#voiceSelect').value : (state.voiceLibrary[0] ? state.voiceLibrary[0].key : 'eugene');
+    const select = $('#voiceSelect');
+    const selectValue = select ? select.value : '';
+    state.voice.key = selectValue || state.voice.key || (state.voiceLibrary[0] ? state.voiceLibrary[0].key : 'eugene');
     state.voice.rate = Number($('#voiceRate').value);
     state.voice.pitch = Number($('#voicePitch').value);
     state.voice.speed = Number($('#voiceSpeed') ? $('#voiceSpeed').value : 1.12);
+    lsSet('dv_voice_key', state.voice.key);
+    lsSet('dv_voice_rate', state.voice.rate);
+    lsSet('dv_voice_pitch', state.voice.pitch);
+    lsSet('dv_voice_speed', state.voice.speed);
     $('#voiceRateOut').textContent = `${state.voice.rate >= 0 ? '+' : ''}${state.voice.rate}%`;
     $('#voicePitchOut').textContent = `${state.voice.pitch >= 0 ? '+' : ''}${state.voice.pitch} Гц`;
     if ($('#voiceSpeedOut')) $('#voiceSpeedOut').textContent = `${state.voice.speed.toFixed(2)}x`;
@@ -1605,8 +1788,9 @@
         body: { new_password: password, confirm_password: confirm }
       });
       state.token = data.token;
-      localStorage.setItem('dv_token', data.token);
       if (data.user) state.user = data.user;
+      state.authExpired = false;
+      persistSession();
       closePasswordModal();
       toast('Пароль изменён. Другие сессии завершены.');
     } catch (error) {
@@ -1826,6 +2010,16 @@
     if (!Array.isArray(line.history)) line.history = [];
     line.history.push({ role, text: String(text) });
     if (line.history.length > 8) line.history = line.history.slice(-8);
+    state.transcriptHistory.push({
+      role: role === 'user' ? 'user' : 'ai',
+      text: String(text).slice(0, 500),
+      line: line.index,
+      phone: line.phone || '',
+      at: new Date().toISOString()
+    });
+    if (state.transcriptHistory.length > 60) state.transcriptHistory = state.transcriptHistory.slice(-60);
+    persistTranscriptHistory();
+    if (state.tab === 'live') renderTranscriptHistory();
     renderLiveMonitor();
     const subs = line.el.subs;
     if (line.el.empty) { line.el.empty.remove(); line.el.empty = null; }
@@ -1923,7 +2117,7 @@
   /* ---------------- call mode: QR phone vs own SIM ---------------- */
   function applyCallMode(mode, silent) {
     state.dial.mode = mode === 'sim' ? 'sim' : 'phone';
-    localStorage.setItem('dv_call_mode', state.dial.mode);
+    lsSet('dv_call_mode', state.dial.mode);
     $$('.mode-btn').forEach((btn) => {
       const active = btn.dataset.callMode === state.dial.mode;
       btn.classList.toggle('is-active', active);
@@ -2044,8 +2238,76 @@
   function setShareDemo(kind, id, title) {
     if (!id) return;
     state.share[kind] = { id, title: title || '', url: `${PHONE_PUBLIC_BASE}/demo/${id}` };
-    const box = kind === 'vip' ? $('#vipOutreach') : $('#mockupOutreach');
-    if (box) box.hidden = false;
+    const entry = {
+      kind,
+      id,
+      title: title || '',
+      url: state.share[kind].url,
+      at: new Date().toISOString()
+    };
+    state.demoHistory = [entry, ...(state.demoHistory || []).filter((item) => item && item.id !== id)].slice(0, 12);
+    persistDemoHistory();
+    renderDemoHistory();
+    showOutreachBoxes();
+  }
+
+  function showOutreachBoxes() {
+    ['mockup', 'vip'].forEach((kind) => {
+      if (!state.share[kind]) return;
+      const box = kind === 'vip' ? $('#vipOutreach') : $('#mockupOutreach');
+      if (box) box.hidden = false;
+    });
+  }
+
+  function renderDemoHistory() {
+    const box = $('#demoHistory');
+    if (!box) return;
+    box.innerHTML = '';
+    const items = state.demoHistory || [];
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted small';
+      empty.textContent = 'Сгенерированные демо-сайты появятся здесь и сохранятся после перезагрузки.';
+      box.appendChild(empty);
+      return;
+    }
+    items.slice(0, 8).forEach((item) => {
+      if (!item || !item.url) return;
+      const link = document.createElement('a');
+      link.className = 'demo-history-item';
+      link.href = item.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = `${item.kind === 'vip' ? 'VIP' : 'Демо'} · ${item.title || item.id}`;
+      const when = document.createElement('span');
+      when.textContent = item.at ? new Date(item.at).toLocaleString(state.lang === 'en' ? 'en-US' : 'ru-RU') : '';
+      link.appendChild(when);
+      box.appendChild(link);
+    });
+  }
+
+  function renderTranscriptHistory() {
+    const box = $('#transcriptHistory');
+    if (!box) return;
+    box.innerHTML = '';
+    const items = (state.transcriptHistory || []).slice(-20);
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted small';
+      empty.textContent = 'Последние субтитры сохранятся здесь после звонков.';
+      box.appendChild(empty);
+      return;
+    }
+    items.forEach((item) => {
+      if (!item || !item.text) return;
+      const bubble = document.createElement('div');
+      bubble.className = `bubble ${item.role === 'user' ? 'user' : 'ai'}`;
+      const text = document.createElement('span');
+      text.textContent = item.text;
+      bubble.appendChild(text);
+      box.appendChild(bubble);
+    });
+    box.scrollTop = box.scrollHeight;
   }
 
   function bindOutreach() {
@@ -2454,6 +2716,7 @@
     if (hint) hint.textContent = active.length
       ? 'Выберите линию и нажмите «Слушать эфир» или «Перехватить разговор».'
       : 'Запустите обзвон на странице «Свободные линии».';
+    renderTranscriptHistory();
     grid.innerHTML = '';
     if (!active.length) {
       grid.innerHTML = '<p class="muted small">Пока нет активных звонков.</p>';
@@ -2902,8 +3165,13 @@
     if (!state.user) return;
     try {
       const data = await api('/api/reports/knowledge', { keepSession: true });
-      $('#knowledgeInput').value = data.knowledge || '';
-      $('#knowledgeInput').dataset.loaded = '1';
+      const saved = lsGet(fieldStorageKey('knowledgeInput'), '');
+      const field = $('#knowledgeInput');
+      if (field && !saved) {
+        field.value = data.knowledge || '';
+        persistField(field);
+      }
+      if (field) field.dataset.loaded = '1';
     } catch (_) { /* ignore */ }
   }
 
@@ -3354,7 +3622,7 @@
         body: { message, session_id: state.supportSession || undefined }
       });
       state.supportSession = data.session_id;
-      localStorage.setItem('dv_support_session', data.session_id);
+      lsSet('dv_support_session', data.session_id);
       typing.remove();
       const bubble = supportBubble('ai', '');
       await typeInto(bubble, data.reply, 12);
@@ -3385,8 +3653,18 @@
       renderAdminOrders(orders.orders || []);
       renderIncidentLog(audit.events || []);
       renderModelHealth(health);
-      $('#supportPrompt').value = prompts.support_prompt || '';
-      $('#callPrompt').value = prompts.call_prompt || '';
+      // Keep the locally persisted prompt if the server has no newer text:
+      // an admin who reloads during a Render wake-up must not lose edits.
+      const savedSupport = lsGet(fieldStorageKey('supportPrompt'), '');
+      const savedCall = lsGet(fieldStorageKey('callPrompt'), '');
+      if (!savedSupport && typeof prompts.support_prompt === 'string') {
+        $('#supportPrompt').value = prompts.support_prompt || '';
+        persistField($('#supportPrompt'));
+      }
+      if (!savedCall && typeof prompts.call_prompt === 'string') {
+        $('#callPrompt').value = prompts.call_prompt || '';
+        persistField($('#callPrompt'));
+      }
       $('#passwordStatusInfo').textContent =
         `Обновлён: ${passwordStatus.rotated_at ? new Date(passwordStatus.rotated_at).toLocaleString('ru-RU') : '—'} · файл: ${passwordStatus.file_exists ? 'есть' : 'нет'} · Telegram: ${passwordStatus.telegram_configured ? 'включён' : 'не настроен'}`;
       state.adminLoaded = true;
@@ -3785,9 +4063,22 @@
     if ($('#exportPdf')) $('#exportPdf').addEventListener('click', exportPdf);
     if ($('#saveAb')) $('#saveAb').addEventListener('click', saveAbScripts);
     $$('.lang-btn').forEach((btn) => btn.addEventListener('click', () => {
-      state.lang = btn.dataset.lang === 'en' ? 'en' : 'ru';
+      const previousLang = state.lang;
+      saveOpeningForLang(previousLang);
+      const targetLang = btn.dataset.lang === 'en' ? 'en' : 'ru';
+      // Capture the target-language phrase before applyLang() may rewrite the
+      // value while translating the currently visible script.
+      const targetSaved = lsGet(openingStorageKey(targetLang), '');
+      state.lang = targetLang;
       renderVoiceOptions();
       applyLang();
+      if (targetSaved) {
+        const field = $('#callOpening');
+        if (field) field.value = targetSaved;
+        saveOpeningForLang(targetLang);
+      } else {
+        restoreOpeningForLang(targetLang);
+      }
     }));
     if ($('#demoStressBtn')) $('#demoStressBtn').addEventListener('click', runDemoStress);
     $$('.call-tags-row .tag-chip').forEach((chip) => chip.addEventListener('click', () => toggleCallTag(chip.dataset.callTag, chip)));
@@ -3855,13 +4146,18 @@
   async function boot() {
     bindEvents();
     bindDownloadLinks();
-    readVoiceControls();
+    restorePersistedFields();
+    bindFieldPersistence();
+    showOutreachBoxes();
+    renderDemoHistory();
+    renderTranscriptHistory();
     heroIntro();
     updateAuthUI();
     renderLineCards();
     const hash = location.hash.replace('#', '');
     await loadMeta();
     renderVoiceOptions();
+    readVoiceControls();
     applyLang();
     watchI18n();
     await restoreSession();
