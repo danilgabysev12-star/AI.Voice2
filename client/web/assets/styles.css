@@ -1324,3 +1324,62 @@ body.ban-active { overflow: hidden; }
 @media (max-width: 520px) {
   .qr-link { flex-direction: column; align-items: stretch; }
 }
+
+/* ---- call mode switch (second phone / own SIM) ---- */
+.mode-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  width: fit-content;
+  max-width: 100%;
+}
+.mode-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 999px;
+  transition: background .16s, color .16s;
+  white-space: nowrap;
+}
+.mode-btn:hover { color: var(--text); }
+.mode-btn.is-active {
+  background: var(--grad);
+  color: #080a0f;
+}
+#callModeHint { margin: 8px 0 0; }
+
+/* ---- one-click outreach (WhatsApp / Telegram) ---- */
+.outreach-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.outreach-phone {
+  flex: 1 1 190px;
+  min-width: 160px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: rgba(8, 10, 16, .55);
+  color: var(--text);
+  font-size: 13px;
+}
+.outreach-phone:focus { outline: 2px solid rgba(99, 102, 241, .45); outline-offset: 1px; }
+.outreach-cell { white-space: nowrap; }
+.outreach-cell .btn { padding: 5px 9px; font-size: 11px; }
+.outreach-cell .btn + .btn { margin-left: 6px; }
+@media (max-width: 720px) {
+  .outreach-row .btn { flex: 1 1 auto; }
+}

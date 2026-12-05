@@ -119,9 +119,11 @@
       queue: [],
       running: false,
       timer: 0,
+      mode: localStorage.getItem('dv_call_mode') === 'sim' ? 'sim' : 'phone',
       phonePoll: 0,
       phonePollBusy: false
     },
+    share: { mockup: null, vip: null },
     audio: { el: null, url: '', line: 0, token: 0, text: '', cache: new Map(), provider: '', noise: null },
     reports: { outcome: 'all', tag: 'all', loaded: false, calls: [] },
     currentCall: null,
@@ -1918,6 +1920,151 @@
     }
   }
 
+  /* ---------------- call mode: QR phone vs own SIM ---------------- */
+  function applyCallMode(mode, silent) {
+    state.dial.mode = mode === 'sim' ? 'sim' : 'phone';
+    localStorage.setItem('dv_call_mode', state.dial.mode);
+    $$('.mode-btn').forEach((btn) => {
+      const active = btn.dataset.callMode === state.dial.mode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const hint = $('#callModeHint');
+    if (hint) {
+      hint.textContent = state.dial.mode === 'phone'
+        ? 'Второй телефон: откройте /phone по QR — он зазвонит сразу после «Начать обзвон», ответьте и говорите по громкой связи.'
+        : 'Свой телефон (SIM): линия идёт в этом браузере, микрофон и звук — с ноутбука.';
+    }
+    if (!silent) toast(state.dial.mode === 'phone' ? 'Режим: второй телефон по QR' : 'Режим: звонок через свой телефон');
+  }
+
+  /* The operator just started a line: make the second smartphone ring. */
+  async function ringSecondPhone(line, phone, data) {
+    if (state.dial.mode !== 'phone' || !phone) return;
+    try {
+      const ring = await api('/api/phone/ring', {
+        method: 'POST',
+        keepSession: true,
+        body: {
+          number: phone,
+          lang: state.lang,
+          voice: state.voice.key,
+          opening: data && data.greeting ? data.greeting : null,
+          call_id: data && data.call_id ? data.call_id : null
+        }
+      });
+      line.phoneRinging = true;
+      if (ring && ring.listening === false) {
+        toast('Второй телефон ещё не открыл /phone — покажите QR из пульта.', true);
+      } else {
+        toast('Звоним на второй телефон — нажмите «Ответить».');
+      }
+    } catch (error) {
+      toast(`Не удалось дозвониться до второго телефона: ${error.message}`, true);
+    }
+  }
+
+  /* ---------------- one-click outreach: WhatsApp / Telegram ---------------- */
+  function clientDigits(value) {
+    const digits = String(value || '').replace(/\D/g, '');
+    if (digits.length === 11 && digits[0] === '8') return `7${digits.slice(1)}`;
+    if (digits.length === 10) return `7${digits}`;
+    return digits.length === 11 ? digits : '';
+  }
+
+  function shareDemo(kind) {
+    if (kind && state.share[kind]) return state.share[kind];
+    return state.share.vip || state.share.mockup || null;
+  }
+
+  function demoLink(kind) {
+    const demo = shareDemo(kind);
+    return demo && demo.url ? demo.url : `${PHONE_PUBLIC_BASE}/`;
+  }
+
+  function demoBusinessName(kind) {
+    const demo = shareDemo(kind);
+    if (!demo || !demo.title) return 'ваш бизнес';
+    return String(demo.title).replace(/\s+—\s+.*$/, '').trim() || 'ваш бизнес';
+  }
+
+  function buildOffer(kind) {
+    const link = demoLink(kind);
+    const name = demoBusinessName(kind);
+    return [
+      'Здравствуйте! Это Данил, студия AI.Voice.',
+      `Сделал персональный демо-сайт для «${name}»: ${link}`,
+      'Посмотрите 30 секунд — услуги, цены и мобильная версия уже готовы.',
+      'Если понравится, за 1–2 дня доработаю под ваш бизнес: домен, формы заявок и ИИ-ассистент для звонков.',
+      'Сайт — от 30 000 ₽, ИИ-ассистент — от 2 990 ₽ в месяц. Когда удобно обсудить?'
+    ].join('\n');
+  }
+
+  function fallbackCopy(text, quiet) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+    area.remove();
+    if (!quiet) toast(ok ? 'Оффер скопирован — вставьте в чат' : 'Не удалось скопировать оффер', !ok);
+    return ok;
+  }
+
+  function copyOfferText(text, quiet) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text)
+        .then(() => { if (!quiet) toast('Оффер скопирован — вставьте в чат'); return true; })
+        .catch(() => fallbackCopy(text, quiet));
+    }
+    return Promise.resolve(fallbackCopy(text, quiet));
+  }
+
+  function openWhatsAppFor(phone, kind) {
+    const digits = clientDigits(phone);
+    if (!digits) { toast('Укажите номер клиента в формате +7 924 000-00-00', true); return; }
+    const text = buildOffer(kind);
+    copyOfferText(text, true);
+    window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    toast('WhatsApp открыт · оффер уже в буфере обмена');
+  }
+
+  function openTelegramFor(phone, kind) {
+    const digits = clientDigits(phone);
+    if (!digits) { toast('Укажите номер клиента в формате +7 924 000-00-00', true); return; }
+    copyOfferText(buildOffer(kind), true);
+    window.open(`https://t.me/+${digits}`, '_blank', 'noopener');
+    toast('Telegram открыт · оффер уже в буфере обмена');
+  }
+
+  function setShareDemo(kind, id, title) {
+    if (!id) return;
+    state.share[kind] = { id, title: title || '', url: `${PHONE_PUBLIC_BASE}/demo/${id}` };
+    const box = kind === 'vip' ? $('#vipOutreach') : $('#mockupOutreach');
+    if (box) box.hidden = false;
+  }
+
+  function bindOutreach() {
+    const phoneOf = (selector) => {
+      const input = $(selector);
+      return input ? input.value : '';
+    };
+    const wire = (selector, handler) => {
+      const button = $(selector);
+      if (button) button.addEventListener('click', handler);
+    };
+    wire('#mockupWa', () => openWhatsAppFor(phoneOf('#mockupClientPhone'), 'mockup'));
+    wire('#mockupTg', () => openTelegramFor(phoneOf('#mockupClientPhone'), 'mockup'));
+    wire('#mockupCopyOffer', () => copyOfferText(buildOffer('mockup')));
+    wire('#vipWa', () => openWhatsAppFor(phoneOf('#vipClientPhone'), 'vip'));
+    wire('#vipTg', () => openTelegramFor(phoneOf('#vipClientPhone'), 'vip'));
+    wire('#vipCopyOffer', () => copyOfferText(buildOffer('vip')));
+  }
+
   function startPhoneMirror() {
     if (state.dial.phonePoll) return;
     state.dial.phonePoll = setInterval(pollPhoneLines, 1600);
@@ -2085,10 +2232,15 @@
       await sleep(500);
       await appendLineBubble(line, 'ai', data.greeting, true);
       setLineStatus(line, 'speaking');
-      if (line.index === state.dial.active) playText(data.greeting, line.index);
-      setTimeout(() => {
-        if (line.callId && line.status === 'speaking' && !state.audio.el) setLineStatus(line, 'listening');
-      }, 2500);
+      if (state.dial.mode === 'phone') {
+        setLineStatus(line, 'dialing');
+        ringSecondPhone(line, phone, data);
+      } else {
+        if (line.index === state.dial.active) playText(data.greeting, line.index);
+        setTimeout(() => {
+          if (line.callId && line.status === 'speaking' && !state.audio.el) setLineStatus(line, 'listening');
+        }, 2500);
+      }
     } catch (error) {
       line.phone = phone;
       setLineStatus(line, 'error');
@@ -2127,7 +2279,7 @@
       line.turns += 1;
       line.lastAiText = data.reply;
       await appendLineBubble(line, 'ai', data.reply, true);
-      if (line.index === state.dial.active) playText(data.reply, line.index);
+      if (line.index === state.dial.active && state.dial.mode !== 'phone') playText(data.reply, line.index);
       else setLineStatus(line, 'listening');
       if (data.needs_human) {
         line.needsHuman = true;
@@ -2153,6 +2305,10 @@
     const callId = line.callId;
     const elapsed = Math.max(0, Math.floor((Date.now() - (line.startedAt || Date.now())) / 1000));
     if (state.audio.line === index) stopAudio(true);
+    if (state.dial.mode === 'phone' && line.phone) {
+      api('/api/phone/hangup', { method: 'POST', keepSession: true, body: { number: line.phone } })
+        .catch(() => { /* the slot expires on its own after two minutes */ });
+    }
     line.callId = null;
     line.phone = '';
     line.elapsed = 0;
@@ -2440,7 +2596,7 @@
 
   async function loadReports() {
     if (!state.user) {
-      $('#callsTable').innerHTML = `<tr><td colspan="6" class="muted">${t('Войдите, чтобы увидеть журнал звонков.')}</td></tr>`;
+      $('#callsTable').innerHTML = `<tr><td colspan="7" class="muted">${t('Войдите, чтобы увидеть журнал звонков.')}</td></tr>`;
       return;
     }
     try {
@@ -2556,7 +2712,7 @@
     const body = $('#callsTable');
     body.innerHTML = '';
     if (!calls.length) {
-      body.innerHTML = `<tr><td colspan="6" class="muted">${t('Звонков пока нет. Запустите первый обзвон в «Пульте звонков».')}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="7" class="muted">${t('Звонков пока нет. Запустите первый обзвон в «Пульте звонков».')}</td></tr>`;
       return;
     }
     const tagMap = { hot: '🔥 Горячий', callback: '⏳ Перезвонить', refusal: '❌ Отказ' };
@@ -2589,7 +2745,26 @@
       const summary = document.createElement('td');
       summary.className = 'summary-cell';
       summary.textContent = call.summary || t('Нажмите, чтобы открыть расшифровку');
-      row.append(date, phone, duration, outcome, tags, summary);
+      const outreach = document.createElement('td');
+      outreach.className = 'outreach-cell';
+      if (call.phone) {
+        const wa = document.createElement('button');
+        wa.type = 'button';
+        wa.className = 'btn ghost sm';
+        wa.textContent = '💬 WhatsApp';
+        wa.title = 'Отправить оффер с демо-сайтом в WhatsApp';
+        wa.addEventListener('click', (event) => { event.stopPropagation(); openWhatsAppFor(call.phone); });
+        const tg = document.createElement('button');
+        tg.type = 'button';
+        tg.className = 'btn ghost sm';
+        tg.textContent = '✈️ Telegram';
+        tg.title = 'Открыть чат в Telegram и скопировать оффер с демо-сайтом';
+        tg.addEventListener('click', (event) => { event.stopPropagation(); openTelegramFor(call.phone); });
+        outreach.append(wa, tg);
+      } else {
+        outreach.textContent = '—';
+      }
+      row.append(date, phone, duration, outcome, tags, summary, outreach);
       row.addEventListener('click', () => openCallDetail(call.id));
       row.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openCallDetail(call.id); }
@@ -2831,6 +3006,7 @@
         keepSession: true
       });
       showVipPreview(data.html, data.title, data.kind);
+      setShareDemo('vip', data.id, data.title);
       $('#vipStatus').textContent = data.source === 'template_fallback'
         ? 'Модель не вернула HTML — показан резервный шаблон, проект сохранён.'
         : 'Готово. Проект сохранён в VIP-Студии.';
@@ -3135,7 +3311,8 @@
       });
       renderLivePreview('mockup', data.html, data.title, { frame: '#previewFrame', link: '#previewOpen' });
       $('#previewTitle').textContent = data.title;
-      toast('Демо-макет готов. Это только визуальный предпросмотр.');
+      setShareDemo('mockup', data.id, data.title);
+      toast('Демо-макет готов. Отправьте ссылку в WhatsApp или Telegram.');
     } catch (error) {
       toast(error.message, true);
     } finally {
@@ -3583,6 +3760,9 @@
       }
     });
     if ($('#phoneQrBtn')) $('#phoneQrBtn').addEventListener('click', openPhoneQr);
+    $$('.mode-btn').forEach((btn) => btn.addEventListener('click', () => applyCallMode(btn.dataset.callMode)));
+    applyCallMode(state.dial.mode, true);
+    bindOutreach();
     if ($('#phoneQrCopy')) $('#phoneQrCopy').addEventListener('click', copyPhoneQrLink);
     $('#startDialBtn').addEventListener('click', startDial);
     $('#stopDialBtn').addEventListener('click', () => stopAllLines(false));

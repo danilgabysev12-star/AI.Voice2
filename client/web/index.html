@@ -176,6 +176,11 @@
               <button class="btn ghost sm" type="button" id="phoneQrBtn" title="Показать QR-код для второго телефона">📱 Подключить телефон (QR)</button>
               <span class="field-hint" id="numbersHint">Каждый номер с новой строки. Дубликаты убираются автоматически.</span>
             </div>
+            <div class="mode-switch" role="group" aria-label="Как агент дозванивается до клиента">
+              <button type="button" class="mode-btn is-active" data-call-mode="phone" aria-pressed="true">🌐 Второй телефон по QR (/phone)</button>
+              <button type="button" class="mode-btn" data-call-mode="sim" aria-pressed="false">📱 Через свой телефон (SIM)</button>
+            </div>
+            <p class="field-hint" id="callModeHint">Второй телефон: откройте /phone по QR — он зазвонит сразу после «Начать обзвон».</p>
           </div>
 
           <div class="field">
@@ -410,8 +415,8 @@
         </div>
         <div class="table-wrap">
           <table class="calls-table">
-            <thead><tr><th>Дата</th><th>Номер</th><th>Длительность</th><th>Результат</th><th>Теги</th><th>ИИ-резюме</th></tr></thead>
-            <tbody id="callsTable"><tr><td colspan="6" class="muted">Войдите, чтобы увидеть журнал звонков.</td></tr></tbody>
+            <thead><tr><th>Дата</th><th>Номер</th><th>Длительность</th><th>Результат</th><th>Теги</th><th>ИИ-резюме</th><th>Связь</th></tr></thead>
+            <tbody id="callsTable"><tr><td colspan="7" class="muted">Войдите, чтобы увидеть журнал звонков.</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -556,6 +561,12 @@
             </div>
             <div class="preview-foot"><span id="previewTitle">Предпросмотр макета</span><span class="muted small">Без функционала · без выгрузки</span></div>
             <a class="open-demo-link" id="previewOpen" href="#" target="_blank" rel="noopener noreferrer" hidden>Открыть демо-сайт в новой вкладке <span aria-hidden="true">↗</span></a>
+            <div class="outreach-row" id="mockupOutreach" hidden>
+              <input id="mockupClientPhone" class="input outreach-phone" type="tel" inputmode="tel" maxlength="20" placeholder="+7 924 000-00-00" aria-label="Номер клиента для отправки демо">
+              <button type="button" class="btn ghost sm" id="mockupWa">💬 Отправить в WhatsApp</button>
+              <button type="button" class="btn ghost sm" id="mockupTg">✈️ Отправить в Telegram</button>
+              <button type="button" class="btn ghost sm" id="mockupCopyOffer">📋 Скопировать оффер</button>
+            </div>
           </div>
         </div>
       </section>
@@ -612,6 +623,12 @@
           </div>
           <p class="field-hint" id="vipNote">Предпросмотр в песочнице: скрипты не выполняются.</p>
           <a class="open-demo-link" id="vipOpen" href="#" target="_blank" rel="noopener noreferrer" hidden>Открыть демо-сайт в новой вкладке <span aria-hidden="true">↗</span></a>
+          <div class="outreach-row" id="vipOutreach" hidden>
+            <input id="vipClientPhone" class="input outreach-phone" type="tel" inputmode="tel" maxlength="20" placeholder="+7 924 000-00-00" aria-label="Номер клиента для отправки демо">
+            <button type="button" class="btn ghost sm" id="vipWa">💬 Отправить в WhatsApp</button>
+            <button type="button" class="btn ghost sm" id="vipTg">✈️ Отправить в Telegram</button>
+            <button type="button" class="btn ghost sm" id="vipCopyOffer">📋 Скопировать оффер</button>
+          </div>
         </div>
       </div>
       <div class="glass report-card">

@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,7 +23,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .catalog import BRAND_NAME, BRAND_TAGLINE, OPENING_PRESETS, PLAN_LIMITS, SERVICE_BY_ID
 from .config import ROOT_DIR, settings
-from .db import get_db, get_setting, init_db
+from .db import fetchone, get_db, get_setting, init_db
 from .ratelimit import limiter
 from .routers import (
     admin,
@@ -53,6 +54,15 @@ DOWNLOADS_DIR = ROOT_DIR / "downloads"
 PHONE_HTML = WEB_DIR.parent / "phone.html"
 if not PHONE_HTML.is_file():  # packaging fallback: client/web/phone.html
     PHONE_HTML = WEB_DIR / "phone.html"
+
+# Public demo pages are generated HTML, so they are served in an opaque origin
+# without scripts: a shared mockup can never read the cabinet session or call out.
+DEMO_CSP = (
+    "sandbox; default-src 'none'; img-src data: https:; "
+    "style-src 'unsafe-inline' https:; font-src data: https:; "
+    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+DEMO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 
 
 async def _password_rotation_loop() -> None:
@@ -165,7 +175,9 @@ async def security_middleware(request: Request, call_next):
     headers["Permissions-Policy"] = "microphone=(self), camera=(), geolocation=()"
     headers["X-Permitted-Cross-Domain-Policies"] = "none"
     ctype = headers.get("content-type", "")
-    if ctype.startswith("text/html"):
+    if ctype.startswith("text/html") and request.url.path.startswith("/demo/"):
+        headers["Content-Security-Policy"] = DEMO_CSP
+    elif ctype.startswith("text/html"):
         headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self'; "
@@ -296,6 +308,31 @@ async def phone_screen():
             status_code=404,
         )
     return FileResponse(PHONE_HTML, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/demo/{demo_id}", include_in_schema=False)
+async def public_demo(demo_id: str, db=Depends(get_db)):
+    """Shareable demo website for one client (WhatsApp / Telegram link).
+
+    Both generated mockups and VIP sites live in SQLite/Postgres; the page is
+    read-only and served under the sandbox CSP above, so a shared link opens the
+    real layout without ever exposing the operator's cabinet.
+    """
+    if not DEMO_ID_RE.match(demo_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Демо не найдено")
+    row = await fetchone(db, "SELECT html FROM mockups WHERE id = ?", (demo_id,))
+    if row is None:
+        row = await fetchone(db, "SELECT html FROM vip_projects WHERE id = ?", (demo_id,))
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Демо не найдено")
+    return HTMLResponse(
+        row["html"],
+        headers={
+            "Cache-Control": "public, max-age=300",
+            "X-Robots-Tag": "noindex, nofollow",
+            "Content-Security-Policy": DEMO_CSP,
+        },
+    )
 
 
 @app.get("/sw.js", include_in_schema=False)
