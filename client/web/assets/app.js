@@ -2688,14 +2688,7 @@
   }
 
   function showVipPreview(html, title, kind) {
-    const frame = $('#vipPreview');
-    frame.innerHTML = '';
-    const iframe = document.createElement('iframe');
-    iframe.title = title || 'VIP-проект AI.Voice';
-    iframe.setAttribute('sandbox', '');
-    iframe.setAttribute('referrerpolicy', 'no-referrer');
-    iframe.srcdoc = html;
-    frame.appendChild(iframe);
+    renderLivePreview('vip', html, title, { frame: '#vipPreview', link: '#vipOpen' });
     $('#vipNote').textContent = `${title || 'Проект'} · ${kind === 'site' ? 'полноценный сайт' : 'шаблонный макет'} · песочница без скриптов.`;
     $('#vipSource').textContent = kind === 'site' ? 'AI-сайт' : 'AI-макет';
   }
@@ -2929,6 +2922,87 @@
     }
   }
 
+  /* ---------------- live preview (inline iframe + view switch) ---------------- */
+  const previewBlobUrl = { mockup: null, vip: null };
+
+  function escapeAttr(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  /* Standalone page for the "open in new tab" link: the generated HTML only
+     ever runs inside a fully sandboxed iframe, never as the top document. */
+  function standalonePreviewUrl(html, title) {
+    const safeTitle = escapeAttr(title || 'Демо-сайт AI.Voice');
+    const shell = '<!doctype html><html lang="ru"><head><meta charset="utf-8">'
+      + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      + '<title>' + safeTitle + '</title>'
+      + '<style>html,body{margin:0;height:100%;background:#0b0d13}'
+      + 'iframe{display:block;width:100%;height:100%;border:0;background:#fff}</style>'
+      + '</head><body><iframe sandbox referrerpolicy="no-referrer" title="'
+      + safeTitle + '" srcdoc="' + escapeAttr(html) + '"></iframe></body></html>';
+    return URL.createObjectURL(new Blob([shell], { type: 'text/html' }));
+  }
+
+  function resetViewSwitch(frame) {
+    const panel = frame.closest('.mockup-preview, .vip-preview');
+    if (!panel) return;
+    frame.dataset.view = 'desktop';
+    $$('.view-btn', panel).forEach((btn) => {
+      const active = btn.dataset.view === 'desktop';
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function renderLivePreview(key, html, title, config) {
+    const frame = $(config.frame);
+    if (!frame || typeof html !== 'string' || !html.trim()) return;
+    resetViewSwitch(frame);
+    const iframe = document.createElement('iframe');
+    iframe.title = title || 'Демо-сайт AI.Voice';
+    iframe.setAttribute('sandbox', config.sandbox || '');
+    iframe.setAttribute('referrerpolicy', 'no-referrer');
+    iframe.setAttribute('loading', 'lazy');
+    iframe.srcdoc = html;
+    frame.innerHTML = '';
+    frame.appendChild(iframe);
+    if (!config.link) return;
+    const link = $(config.link);
+    if (!link) return;
+    if (previewBlobUrl[key]) {
+      URL.revokeObjectURL(previewBlobUrl[key]);
+      previewBlobUrl[key] = null;
+    }
+    try {
+      previewBlobUrl[key] = standalonePreviewUrl(html, title);
+      link.href = previewBlobUrl[key];
+      link.hidden = false;
+    } catch (error) {
+      link.hidden = true;
+    }
+  }
+
+  function bindViewSwitches() {
+    document.addEventListener('click', (event) => {
+      const btn = event.target.closest('.view-btn');
+      if (!btn) return;
+      const frame = btn.dataset.viewTarget ? $(btn.dataset.viewTarget) : null;
+      if (!frame) return;
+      frame.dataset.view = btn.dataset.view === 'phone' ? 'phone' : 'desktop';
+      const group = btn.parentElement;
+      if (!group) return;
+      $$('.view-btn', group).forEach((el) => {
+        const active = el === btn;
+        el.classList.toggle('is-active', active);
+        el.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    });
+  }
+
   /* ---------------- mockup ---------------- */
   async function generateMockup(event) {
     event.preventDefault();
@@ -2942,15 +3016,7 @@
         method: 'POST',
         body: { business_name: name, niche: $('#mockupNiche').value, accent: $('#mockupAccent').value }
       });
-      const frame = $('#previewFrame');
-      frame.innerHTML = '';
-      const iframe = document.createElement('iframe');
-      iframe.title = 'Шаблонный демонстрационный макет';
-      iframe.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
-      iframe.setAttribute('referrerpolicy', 'no-referrer');
-      iframe.setAttribute('loading', 'lazy');
-      iframe.srcdoc = data.html;
-      frame.appendChild(iframe);
+      renderLivePreview('mockup', data.html, data.title, { frame: '#previewFrame', link: '#previewOpen' });
       $('#previewTitle').textContent = data.title;
       toast('Демо-макет готов. Это только визуальный предпросмотр.');
     } catch (error) {
@@ -3443,6 +3509,7 @@
     $('#vipRefresh').addEventListener('click', loadVip);
 
     $('#mockupForm').addEventListener('submit', generateMockup);
+    bindViewSwitches();
 
     $('#supportBtn').addEventListener('click', openSupport);
     $('#mobileSupport').addEventListener('click', openSupport);

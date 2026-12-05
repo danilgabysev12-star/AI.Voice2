@@ -539,7 +539,14 @@
           </form>
           <div class="mockup-preview glass">
             <div class="preview-banner" role="note"><strong>Демо-макет.</strong> Визуальный шаблон без рабочего функционала.</div>
-            <div class="preview-frame" id="previewFrame">
+            <div class="live-preview-bar">
+              <div class="view-switch" role="group" aria-label="Режим просмотра демо-сайта">
+                <button type="button" class="view-btn is-active" data-view="desktop" data-view-target="#previewFrame" aria-pressed="true">Десктоп</button>
+                <button type="button" class="view-btn" data-view="phone" data-view-target="#previewFrame" aria-pressed="false">Смартфон</button>
+              </div>
+              <span class="live-dot" aria-hidden="true"><i></i><span class="live-dot-text">живой предпросмотр</span></span>
+            </div>
+            <div class="preview-frame" id="previewFrame" data-view="desktop" aria-live="polite">
               <div class="preview-empty">
                 <div class="preview-empty-mark">A.</div>
                 <p>Здесь появится предпросмотр. Слева укажите бизнес и нажмите «Сгенерировать».</p>
@@ -547,6 +554,7 @@
               </div>
             </div>
             <div class="preview-foot"><span id="previewTitle">Предпросмотр макета</span><span class="muted small">Без функционала · без выгрузки</span></div>
+            <a class="open-demo-link" id="previewOpen" href="#" target="_blank" rel="noopener noreferrer" hidden>Открыть демо-сайт в новой вкладке <span aria-hidden="true">↗</span></a>
           </div>
         </div>
       </section>
@@ -591,10 +599,18 @@
         </form>
         <div class="glass vip-preview">
           <div class="side-card-head"><h3>Предпросмотр</h3><span class="pill tiny" id="vipSource">VIP</span></div>
-          <div class="preview-frame vip-frame" id="vipPreview">
+          <div class="live-preview-bar">
+            <div class="view-switch" role="group" aria-label="Режим просмотра демо-сайта">
+              <button type="button" class="view-btn is-active" data-view="desktop" data-view-target="#vipPreview" aria-pressed="true">Десктоп</button>
+              <button type="button" class="view-btn" data-view="phone" data-view-target="#vipPreview" aria-pressed="false">Смартфон</button>
+            </div>
+            <span class="live-dot" aria-hidden="true"><i></i><span class="live-dot-text">живой предпросмотр</span></span>
+          </div>
+          <div class="preview-frame vip-frame" id="vipPreview" data-view="desktop">
             <div class="preview-empty"><div class="preview-empty-mark">A.</div><p>Здесь появится сгенерированный сайт или макет.</p></div>
           </div>
           <p class="field-hint" id="vipNote">Предпросмотр в песочнице: скрипты не выполняются.</p>
+          <a class="open-demo-link" id="vipOpen" href="#" target="_blank" rel="noopener noreferrer" hidden>Открыть демо-сайт в новой вкладке <span aria-hidden="true">↗</span></a>
         </div>
       </div>
       <div class="glass report-card">
