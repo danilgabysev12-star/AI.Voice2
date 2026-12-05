@@ -118,7 +118,9 @@
       numbers: [],
       queue: [],
       running: false,
-      timer: 0
+      timer: 0,
+      phonePoll: 0,
+      phonePollBusy: false
     },
     audio: { el: null, url: '', line: 0, token: 0, text: '', cache: new Map(), provider: '', noise: null },
     reports: { outcome: 'all', tag: 'all', loaded: false, calls: [] },
@@ -1857,6 +1859,117 @@
     line.el.empty = empty;
   }
 
+  /* ---------------- second phone: QR + live subtitle mirror ---------------- */
+  const PHONE_PUBLIC_BASE = 'https://aivoice-api.onrender.com';
+
+  function phoneQrNumber() {
+    const numbers = parseNumbers($('#numbersInput').value);
+    return numbers.length ? numbers[0] : '';
+  }
+
+  function phoneQrUrl(number) {
+    return `${PHONE_PUBLIC_BASE}/phone${number ? `?num=${number}` : ''}`;
+  }
+
+  function openPhoneQr() {
+    const number = phoneQrNumber();
+    const url = phoneQrUrl(number);
+    const canvas = $('#phoneQrCanvas');
+    if (canvas && window.AIQR) {
+      try {
+        window.AIQR.toCanvas(canvas, url, {
+          size: 260,
+          margin: 3,
+          color: '#080a0f',
+          background: '#ffffff'
+        });
+      } catch (error) {
+        $('#phoneQrHint').textContent = `Не удалось построить QR-код: ${error.message}`;
+      }
+    }
+    $('#phoneQrUrl').value = url;
+    $('#phoneQrNumber').textContent = number
+      ? `Номер: ${formatPhone(number)}`
+      : 'Номер не указан — введите его в поле обзвона';
+    $('#phoneQrHint').textContent = number
+      ? 'Сканируйте камерой телефона: номер уже внутри QR. На телефоне останется один тап «Включить приём звонков».'
+      : 'QR откроет экран телефона без номера: его можно ввести на телефоне вручную.';
+    $('#phoneQrModal').classList.remove('hidden');
+    document.body.classList.add('no-scroll');
+  }
+
+  function closePhoneQr() {
+    const modal = $('#phoneQrModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    document.body.classList.remove('no-scroll');
+  }
+
+  function copyPhoneQrLink() {
+    const input = $('#phoneQrUrl');
+    if (!input || !input.value) return;
+    input.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value)
+        .then(() => toast('Ссылка для телефона скопирована'))
+        .catch(() => toast('Не удалось скопировать', true));
+    } else {
+      try { document.execCommand('copy'); toast('Ссылка скопирована'); } catch (_) { toast('Не удалось скопировать', true); }
+    }
+  }
+
+  function startPhoneMirror() {
+    if (state.dial.phonePoll) return;
+    state.dial.phonePoll = setInterval(pollPhoneLines, 1600);
+  }
+
+  function stopPhoneMirror() {
+    if (!state.dial.phonePoll) return;
+    clearInterval(state.dial.phonePoll);
+    state.dial.phonePoll = 0;
+    state.dial.phonePollBusy = false;
+  }
+
+  /* Mirror the smartphone's dialogue into the line subtitles, so the operator
+     reads exactly what the second phone hears and says. */
+  async function pollPhoneLines() {
+    if (state.dial.phonePollBusy) return;
+    const lines = state.dial.lines.filter((line) => line.callId && line.phone);
+    if (!lines.length) return;
+    state.dial.phonePollBusy = true;
+    try {
+      for (const line of lines) {
+        try {
+          const slot = await api(`/api/phone/poll?number=${encodeURIComponent(line.phone)}`, { keepSession: true });
+          mirrorPhoneLine(line, slot);
+        } catch (_) { /* a phone that is offline must never break the console */ }
+      }
+    } finally {
+      state.dial.phonePollBusy = false;
+    }
+  }
+
+  function mirrorPhoneLine(line, slot) {
+    if (!slot || !Array.isArray(slot.transcript)) return;
+    const seq = Number(slot.seq) || 0;
+    if (line.phoneSeq == null) {
+      // Wait until the smartphone answered; its opening line is already shown
+      // by startLine(), so it must not be appended a second time.
+      if (slot.status !== 'talking') return;
+      const first = slot.transcript[0];
+      const isGreeting = first && first.role === 'assistant' && first.text === line.lastAiText;
+      line.phoneSeq = isGreeting ? (Number(first.seq) || 1) : 0;
+    }
+    if (seq <= line.phoneSeq) return;
+    slot.transcript.forEach((item) => {
+      const itemSeq = Number(item.seq) || 0;
+      if (itemSeq <= line.phoneSeq || !item.text) return;
+      appendLineBubble(line, item.role === 'assistant' ? 'ai' : 'user', item.text);
+    });
+    line.phoneSeq = seq;
+    if (state.tab === 'live') renderLiveMonitor();
+  }
+
   async function startDial() {
     if (!state.user) { openAuth('register'); return; }
     const numbers = parseNumbers($('#numbersInput').value);
@@ -1942,6 +2055,7 @@
     line.lastUserText = '';
     line.turns = 0;
     line.takeover = false;
+    line.phoneSeq = null;
     clearLineSubtitles(line);
     updateLineUI(line);
     try {
@@ -2047,6 +2161,7 @@
     line.lastAiText = '';
     line.turns = 0;
     line.takeover = false;
+    line.phoneSeq = null;
     clearLineSubtitles(line);
     updateLineUI(line);
     if (callId) {
@@ -2071,6 +2186,7 @@
     state.dial.queue = [];
     clearInterval(state.dial.timer);
     state.dial.timer = 0;
+    stopPhoneMirror();
     const lines = state.dial.lines.slice();
     lines.forEach((line) => {
       if (line.callId) resetLine(line.index, true);
@@ -2095,6 +2211,7 @@
 
   function startDialTimer() {
     clearInterval(state.dial.timer);
+    startPhoneMirror();
     state.dial.timer = setInterval(() => {
       state.dial.lines.forEach((line) => {
         if (!line.callId) return;
@@ -3359,6 +3476,7 @@
       if (btn.dataset.closeModal === 'passwordModal') closePasswordModal();
       if (btn.dataset.closeModal === 'callModal') closeCallModal();
       if (btn.dataset.closeModal === 'passwordRevealModal') closePasswordReveal(false);
+      if (btn.dataset.closeModal === 'phoneQrModal') closePhoneQr();
     }));
     $$('.modal-backdrop').forEach((backdrop) => backdrop.addEventListener('click', (event) => {
       if (event.target !== backdrop) return;
@@ -3367,6 +3485,7 @@
       if (backdrop.id === 'passwordModal') closePasswordModal();
       if (backdrop.id === 'callModal') closeCallModal();
       if (backdrop.id === 'passwordRevealModal') closePasswordReveal(false);
+      if (backdrop.id === 'phoneQrModal') closePhoneQr();
     }));
     $('#revealLogin').addEventListener('click', () => closePasswordReveal(true));
 
@@ -3415,6 +3534,7 @@
       if (!$('#passwordModal').classList.contains('hidden')) closePasswordModal();
       if (!$('#callModal').classList.contains('hidden')) closeCallModal();
       if (!$('#passwordRevealModal').classList.contains('hidden')) closePasswordReveal(false);
+      if ($('#phoneQrModal') && !$('#phoneQrModal').classList.contains('hidden')) closePhoneQr();
       $('#userMenu').classList.add('hidden');
     });
 
@@ -3462,6 +3582,8 @@
         toast('Не удалось прочитать файл', true);
       }
     });
+    if ($('#phoneQrBtn')) $('#phoneQrBtn').addEventListener('click', openPhoneQr);
+    if ($('#phoneQrCopy')) $('#phoneQrCopy').addEventListener('click', copyPhoneQrLink);
     $('#startDialBtn').addEventListener('click', startDial);
     $('#stopDialBtn').addEventListener('click', () => stopAllLines(false));
     if ($('#banLogout')) $('#banLogout').addEventListener('click', () => {

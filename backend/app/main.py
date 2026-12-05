@@ -30,6 +30,7 @@ from .routers import (
     auth,
     billing,
     mockups,
+    phone,
     reports,
     support,
     verification,
@@ -38,7 +39,7 @@ from .routers import (
     voice_tts,
 )
 from .seed import configured_password, ensure_superadmin
-from .services import admin_password, call_sessions, model_router, sip, tts
+from .services import admin_password, call_sessions, model_router, phone_bridge, sip, tts
 
 logging.basicConfig(
     level=logging.INFO,
@@ -49,6 +50,9 @@ log = logging.getLogger("dvoice")
 WEB_DIR = settings.client_dir
 ASSETS_DIR = WEB_DIR / "assets"
 DOWNLOADS_DIR = ROOT_DIR / "downloads"
+PHONE_HTML = WEB_DIR.parent / "phone.html"
+if not PHONE_HTML.is_file():  # packaging fallback: client/web/phone.html
+    PHONE_HTML = WEB_DIR / "phone.html"
 
 
 async def _password_rotation_loop() -> None:
@@ -209,6 +213,7 @@ async def health():
         "tts_elevenlabs_model": tts.ELEVENLABS_MODEL,
         "tts_elevenlabs_error": tts.elevenlabs_last_error() or None,
         "sip_configured": sip.status()["configured"],
+        "phone_bridge": phone_bridge.stats(),
     }
 
 
@@ -263,6 +268,7 @@ app.include_router(verification.router)
 app.include_router(voice.router)
 app.include_router(voice_tts.router)
 app.include_router(voice_tts.compat_router)
+app.include_router(phone.router)
 app.include_router(ai_models.router)
 app.include_router(billing.router)
 app.include_router(support.router)
@@ -275,6 +281,21 @@ app.include_router(admin.router)
 @app.get("/", include_in_schema=False)
 async def index():
     return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/phone", include_in_schema=False)
+async def phone_screen():
+    """Instant incoming-call screen for the second smartphone (QR target)."""
+    if not PHONE_HTML.is_file():  # pragma: no cover - packaging safety net
+        return HTMLResponse(
+            "<!doctype html><meta charset='utf-8'><title>AI.Voice</title>"
+            "<body style='font-family:system-ui;background:#080a0f;color:#e8ebf5;padding:32px'>"
+            "<h1>Экран телефона не найден</h1>"
+            "<p>Файл <code>client/phone.html</code> отсутствует в сборке.</p>"
+            "<p><a style='color:#8ea2ff' href='/'>← Вернуться в AI.Voice</a></p></body>",
+            status_code=404,
+        )
+    return FileResponse(PHONE_HTML, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/sw.js", include_in_schema=False)

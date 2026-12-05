@@ -1295,3 +1295,32 @@ body.ban-active { overflow: hidden; }
 .incident-head strong { font-size: 11.5px; letter-spacing: .03em; color: #fca5a5; }
 .incident-head span { font-size: 10.5px; color: var(--muted-2); white-space: nowrap; }
 .incident-item p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); word-break: break-word; }
+
+/* ---------------- second phone · QR quick connect ---------------- */
+.qr-modal { max-width: 440px; }
+.qr-box {
+  display: flex;
+  justify-content: center;
+  padding: 14px;
+  margin: 16px 0 10px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .45);
+}
+.qr-box canvas { display: block; width: auto; height: auto; max-width: 100%; image-rendering: pixelated; }
+.qr-number { margin: 0 0 10px; text-align: center; font-size: 13px; font-weight: 650; letter-spacing: .04em; color: var(--text); }
+.qr-link { display: flex; gap: 8px; align-items: center; }
+.qr-link input,
+.qr-link .input {
+  flex: 1; min-width: 0; padding: 10px 12px; font-size: 11.5px; color: var(--muted);
+  background: rgba(255, 255, 255, .04); border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 10px;
+}
+.qr-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 8px; }
+.qr-steps span {
+  font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted-2, #8b94ad);
+  padding: 5px 9px; border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 999px;
+}
+@media (max-width: 520px) {
+  .qr-link { flex-direction: column; align-items: stretch; }
+}

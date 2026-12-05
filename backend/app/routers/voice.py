@@ -46,7 +46,7 @@ from ..schemas import CallEndRequest, CallStartRequest, CallTagsUpdate, CallTurn
 from ..security import client_ip, redact_secrets, sanitize_text
 from ..services import call_sessions, plans, sip, summaries, web_search
 from ..services import model_router
-from ..services import antifraud, translate
+from ..services import antifraud, phone_bridge, translate
 from ..services.polza import voice_fallback
 from ..services.tts import resolve_voice
 
@@ -364,6 +364,27 @@ async def start_call(
 
     await call_sessions.acquire(call_id, user["id"], settings.polza_model)
 
+    # Instant second-phone handoff: the smartphone that opened /phone?num=...
+    # starts ringing right away, in the same language/voice/opening as this
+    # line. A phone failure never breaks the desktop call.
+    if phone:
+        try:
+            await phone_bridge.ring(
+                phone,
+                lang=lang,
+                voice=voice,
+                opening=greeting,
+                system_prompt=_system_prompt(
+                    await get_setting(db, "call_prompt", CALL_SYSTEM_PROMPT),
+                    await _knowledge(db, user["id"]),
+                    lang,
+                ),
+                call_id=call_id,
+                user_id=user["id"],
+            )
+        except Exception as exc:  # noqa: BLE001 - bridge is best-effort
+            log.warning("phone ring failed call=%s: %s", call_id, type(exc).__name__)
+
     minutes_left = None if is_admin else int(plan["minutes_left"] or 0)
     return {
         "call_id": call_id,
@@ -587,6 +608,28 @@ async def end_call(
     duration = min(max(duration, 0), MAX_CALL_SECONDS)
 
     transcript = _load_transcript(row["transcript"])
+    # Merge the second phone's turns so the report shows the real dialogue the
+    # operator heard on the smartphone, and let the phone drop back to idle.
+    phone_number = row["phone"] or ""
+    if phone_number:
+        try:
+            slot = phone_bridge.snapshot(phone_number)
+            if slot and slot.get("call_id") == call_id and slot.get("transcript"):
+                known = {(item.get("role"), item.get("content")) for item in transcript}
+                for item in slot["transcript"]:
+                    role = item.get("role")
+                    text = item.get("text")
+                    if role not in {"user", "assistant"} or not text:
+                        continue
+                    if (role, text) in known:
+                        continue
+                    known.add((role, text))
+                    transcript.append({"role": role, "content": text, "at": utcnow()})
+                transcript = transcript[-200:]
+            if slot and slot.get("call_id") == call_id:
+                phone_bridge.hangup(phone_number, reason="call ended")
+        except Exception as exc:  # noqa: BLE001 - phone sync must never break the report
+            log.warning("phone transcript merge failed call=%s: %s", call_id, type(exc).__name__)
     has_dialog = any(item.get("role") == "user" for item in transcript)
     outcome = summaries.classify_outcome(transcript)
     tags = _merge_tags(row["tags"] if "tags" in row.keys() else "", _tag_for_outcome(outcome))
@@ -615,8 +658,11 @@ async def end_call(
     await execute(
         db,
         "UPDATE calls SET status = 'completed', ended_at = ?, duration_sec = ?, outcome = ?, "
-        "summary = ?, tags = ? WHERE id = ?",
-        (utcnow(), duration, outcome, summary, tags, call_id),
+        "summary = ?, tags = ?, transcript = ? WHERE id = ?",
+        (
+            utcnow(), duration, outcome, summary, tags,
+            json.dumps(transcript[-200:], ensure_ascii=False), call_id,
+        ),
     )
     await call_sessions.release(call_id)
     await audit(db, user["id"], "call.end", f"call={call_id} outcome={outcome}", client_ip(request))

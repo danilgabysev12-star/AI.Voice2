@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080a0f">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="AI.Voice — мгновенный приём входящего звонка ИИ-агента на телефон.">
+  <title>AI.Voice — приём звонка</title>
+  <link rel="icon" href="/assets/icons/favicon-32.png" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/phone.css">
+</head>
+<body>
+  <main class="phone" id="phone">
+
+    <!-- ============ ЭКРАН 1 · один клик ============ -->
+    <section class="screen screen-idle" id="screenIdle">
+      <header class="brand">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span class="brand-name">AI.Voice</span>
+        <span class="brand-tag">приём звонков</span>
+      </header>
+
+      <div class="idle-body">
+        <div class="idle-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.9 15.9 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24 11.4 11.4 0 0 0 3.6.58 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11.4 11.4 0 0 0 .58 3.6 1 1 0 0 1-.25 1z" fill="currentColor"/></svg>
+        </div>
+        <h1>Подключите телефон</h1>
+        <p class="lead">Введите номер, на который звонит агент, — или откройте эту страницу по QR-коду из кабинета. Номер подставится сам.</p>
+
+        <label class="field-label" for="phoneNumber">Номер телефона</label>
+        <input id="phoneNumber" class="phone-input" type="tel" inputmode="tel" autocomplete="tel"
+               placeholder="+7 924 162-83-05" maxlength="20" aria-describedby="idleHint">
+        <button id="enableBtn" class="btn-primary" type="button">Включить приём звонков</button>
+        <p class="hint" id="idleHint" role="status">Один клик: включаем звук и микрофон, дальше телефон ждёт звонок.</p>
+      </div>
+
+      <footer class="foot">Громкая связь · голос AI.Voice · <span id="buildNote">instant /phone</span></footer>
+    </section>
+
+    <!-- ============ ЭКРАН 2 · входящий звонок ============ -->
+    <section class="screen screen-ring hidden" id="screenRing" aria-live="assertive">
+      <div class="ring-glow" aria-hidden="true"></div>
+      <div class="ring-top">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span>Входящий вызов · AI.Voice</span>
+      </div>
+      <div class="ring-main">
+        <div class="ring-avatar" aria-hidden="true">AI</div>
+        <h1 class="ring-title">AI.Voice</h1>
+        <p class="ring-sub" id="ringSub">ИИ-агент на линии</p>
+        <p class="ring-number" id="ringNumber">—</p>
+        <p class="ring-tip" id="ringTip">Ответьте, чтобы слушать и говорить по громкой связи</p>
+      </div>
+      <div class="ring-actions">
+        <div class="action">
+          <button id="declineBtn" class="round red" type="button" aria-label="Сбросить вызов">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 14.2c-.6-.6-.7-1.5-.2-2.2a16 16 0 0 1 17.2 0c.5.7.4 1.6-.2 2.2l-2.1 2.1c-.5.5-1.3.6-1.9.2l-2.3-1.6a1.4 1.4 0 0 1-.6-1.3l.1-1.4a12 12 0 0 0-6.8 0l.1 1.4c.06.5-.17 1-.6 1.3l-2.3 1.6c-.6.4-1.4.3-1.9-.2z" fill="currentColor"/></svg>
+          </button>
+          <span>Сбросить</span>
+        </div>
+        <div class="action">
+          <button id="answerBtn" class="round green" type="button" aria-label="Ответить на вызов">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.9 15.9 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24 11.4 11.4 0 0 0 3.6.58 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11.4 11.4 0 0 0 .58 3.6 1 1 0 0 1-.25 1z" fill="currentColor"/></svg>
+          </button>
+          <span>Ответить</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ЭКРАН 3 · разговор по громкой связи ============ -->
+    <section class="screen screen-talk hidden" id="screenTalk">
+      <header class="talk-head">
+        <span class="talk-live"><span class="live-dot" aria-hidden="true"></span> На линии · AI.Voice</span>
+        <span class="talk-timer" id="talkTimer">00:00</span>
+      </header>
+      <p class="talk-number" id="talkNumber">—</p>
+
+      <div class="subtitles" id="subtitles" aria-live="polite"></div>
+
+      <p class="talk-state" id="talkState">Готовлю голос…</p>
+
+      <form class="type-row" id="typeForm" autocomplete="off">
+        <input id="typeInput" type="text" maxlength="400" placeholder="Напишите, если микрофон недоступен" aria-label="Текстовая реплика">
+        <button class="send-btn" type="submit" aria-label="Отправить">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l.02 6.5L15 12 3.42 13.9z" fill="currentColor"/></svg>
+        </button>
+      </form>
+
+      <div class="talk-actions">
+        <button id="hangupBtn" class="round red" type="button" aria-label="Завершить разговор">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 14.2c-.6-.6-.7-1.5-.2-2.2a16 16 0 0 1 17.2 0c.5.7.4 1.6-.2 2.2l-2.1 2.1c-.5.5-1.3.6-1.9.2l-2.3-1.6a1.4 1.4 0 0 1-.6-1.3l.1-1.4a12 12 0 0 0-6.8 0l.1 1.4c.06.5-.17 1-.6 1.3l-2.3 1.6c-.6.4-1.4.3-1.9-.2z" fill="currentColor"/></svg>
+        </button>
+        <span>Завершить</span>
+      </div>
+    </section>
+  </main>
+
+  <script src="/config.js" defer></script>
+  <script src="/assets/phone.js" defer></script>
+</body>
+</html>

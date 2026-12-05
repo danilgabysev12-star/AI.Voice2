@@ -173,6 +173,7 @@
             <div class="field-row">
               <label class="btn ghost sm file-btn" for="numbersFile">Загрузить список (.txt / .csv)</label>
               <input id="numbersFile" type="file" accept=".txt,.csv,text/plain,text/csv" class="hidden">
+              <button class="btn ghost sm" type="button" id="phoneQrBtn" title="Показать QR-код для второго телефона">📱 Подключить телефон (QR)</button>
               <span class="field-hint" id="numbersHint">Каждый номер с новой строки. Дубликаты убираются автоматически.</span>
             </div>
           </div>
@@ -848,12 +849,40 @@
     </div>
   </div>
 
+  <div class="modal-backdrop hidden" id="phoneQrModal" role="dialog" aria-modal="true" aria-labelledby="phoneQrTitle">
+    <div class="modal glass qr-modal">
+      <button class="modal-close" type="button" data-close-modal="phoneQrModal" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <div class="auth-head">
+        <span class="eyebrow">Второй телефон · 3 секунды</span>
+        <h2 id="phoneQrTitle">Подключить телефон (QR)</h2>
+        <p>Наведите камеру телефона на код — откроется экран приёма звонка с уже подставленным номером. Один тап «Включить приём звонков», и этот телефон зазвонит одновременно с линией в кабинете.</p>
+      </div>
+      <div class="qr-box">
+        <canvas id="phoneQrCanvas" width="260" height="260" role="img" aria-label="QR-код для подключения второго телефона"></canvas>
+      </div>
+      <p class="qr-number" id="phoneQrNumber">Номер не указан</p>
+      <div class="qr-link">
+        <input id="phoneQrUrl" class="input" type="text" readonly aria-label="Ссылка для телефона">
+        <button class="btn ghost sm" type="button" id="phoneQrCopy">Копировать</button>
+      </div>
+      <div class="qr-steps" aria-hidden="true">
+        <span>1 · камера телефона</span>
+        <span>2 · «Включить приём»</span>
+        <span>3 · «Начать обзвон»</span>
+      </div>
+      <p class="field-hint" id="phoneQrHint">Номер берётся из поля «Номера для обзвона».</p>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <noscript><div class="noscript">Для работы AI.Voice нужен JavaScript. Включите его в настройках браузера.</div></noscript>
 
   <script src="/config.js" defer></script>
   <script src="/assets/i18n-extra.js" defer></script>
+  <script src="/assets/qr.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </body>
 </html>

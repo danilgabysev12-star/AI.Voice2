@@ -251,6 +251,73 @@ class TtsRequest(StrictModel):
         return value
 
 
+class PhoneRingRequest(StrictModel):
+    """Operator → phone ring signal (the call itself is already started)."""
+
+    number: str = Field(min_length=10, max_length=20)
+    lang: str = Field(default="ru", pattern=r"^(ru|en)$")
+    voice: str | None = Field(default=None, max_length=48)
+    opening: str | None = Field(default=None, max_length=400)
+    system_prompt: str | None = Field(default=None, max_length=6000)
+    call_id: int | None = Field(default=None, ge=1)
+
+    @field_validator("number")
+    @classmethod
+    def _number(cls, value: str) -> str:
+        try:
+            return normalize_phone(value)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
+
+    @field_validator("opening")
+    @classmethod
+    def _opening(cls, value: str | None) -> str | None:
+        if value is None or not str(value).strip():
+            return None
+        return sanitize_text(value, 400)
+
+    @field_validator("system_prompt")
+    @classmethod
+    def _prompt(cls, value: str | None) -> str | None:
+        if value is None or not str(value).strip():
+            return None
+        return sanitize_text(value, 6000)
+
+
+class PhoneNumberRequest(StrictModel):
+    number: str = Field(min_length=10, max_length=20)
+
+    @field_validator("number")
+    @classmethod
+    def _number(cls, value: str) -> str:
+        try:
+            return normalize_phone(value)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
+
+
+class PhoneTranscriptRequest(StrictModel):
+    number: str = Field(min_length=10, max_length=20)
+    text: str = Field(min_length=1, max_length=600)
+    lang: str = Field(default="", pattern=r"^(|ru|en)$")
+
+    @field_validator("number")
+    @classmethod
+    def _number(cls, value: str) -> str:
+        try:
+            return normalize_phone(value)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, value: str) -> str:
+        cleaned = " ".join(sanitize_text(value, 600).split())
+        if not cleaned:
+            raise ValueError("Пустая реплика")
+        return cleaned
+
+
 class KnowledgeUpdate(StrictModel):
     knowledge: str = Field(default="", max_length=4000)
 

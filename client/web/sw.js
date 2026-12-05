@@ -36,8 +36,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put('/', copy)).catch(() => {});
+          // Only the cabinet is the offline shell; /phone must never replace it.
+          if (url.pathname === '/' && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put('/', copy)).catch(() => {});
+          }
           return response;
         })
         .catch(() => caches.match('/'))
