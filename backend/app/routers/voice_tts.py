@@ -66,18 +66,15 @@ async def voices():
     return _catalog_payload()
 
 
-PROVIDER_LABEL = "elevenlabs"
-
-
 def _provider_headers(meta: dict[str, str]) -> dict[str, str]:
-    """X-TTS-Provider: elevenlabs when the studio voice really spoke, else fallback.
+    """X-TTS-Provider names the real engine: edge-tts (RU), elevenlabs (EN), fallback.
 
     The raw engine stays available in X-TTS-Engine so a 200 response can never
-    hide which engine actually produced the bytes. When the key is configured
-    but ElevenLabs still failed, X-TTS-Error carries the reason.
+    hide which engine actually produced the bytes. When ElevenLabs is
+    configured but failed on an English phrase, X-TTS-Error carries the reason.
     """
     engine = str(meta.get("provider") or "fallback")
-    provider = PROVIDER_LABEL if engine == "elevenlabs" else "fallback"
+    provider = engine if engine in {"elevenlabs", "edge-tts", "kokoro"} else "fallback"
     headers = {
         "X-TTS-Provider": provider,
         "X-TTS-Engine": engine,

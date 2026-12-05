@@ -392,10 +392,35 @@ async def logout(
     return {"ok": True}
 
 
+@router.post("/refresh")
+@limiter.limit("60/hour")
+async def refresh(
+    request: Request,
+    user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """Issue a fresh 90-day JWT for an active, non-revoked session.
+
+    The browser calls this in the background on every visit, so an actively
+    used cabinet never expires. A revoked (`token_version` mismatch) or banned
+    account never reaches this handler: the dependency already answered with
+    the structured SESSION_REVOKED / ACCOUNT_BANNED code.
+    """
+    row = await fetchone(db, "SELECT * FROM users WHERE id = ?", (user["id"],))
+    if row is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Аккаунт недоступен")
+    await audit(db, int(row["id"]), "auth.refresh", "", client_ip(request))
+    data = _auth_payload(row)
+    data["entitlements"] = await entitlements(db, dict(row))
+    data["refreshed"] = True
+    return data
+
+
 @router.get("/security-info")
 async def security_info():
     return {
-        "auth": "JWT HS256, 12h, role always re-read from DB",
+        "auth": "JWT HS256, 90 дней, token_version даёт серверу право отозвать сессию",
+        "logout": "сессия живёт до кнопки «Выйти», отзыва администратора или бана",
         "password_policy": "смена пароля: от 6 символов, bcrypt(cost=12)",
         "verification": "6-значный код, 5 минут, 3 попытки; Telegram / SMS.ru / Flash Call",
         "transport": "HTTPS обязателен в production (reverse proxy)",

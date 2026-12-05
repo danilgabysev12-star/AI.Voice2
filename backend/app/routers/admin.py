@@ -8,7 +8,7 @@ import aiosqlite
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from ..catalog import SERVICE_BY_ID
-from ..config import mask_phone, settings
+from ..config import mask_phone, normalize_phone, settings
 from ..db import audit, execute, fetchone, fetchall, get_db, get_setting, utcnow
 from ..deps import require_admin
 from ..ratelimit import limiter
@@ -281,3 +281,67 @@ async def current_password(admin: dict = Depends(require_admin)):
         "file": str(path),
         "next_rotation": "00:00 (каждые 24 часа)",
     }
+
+
+@router.post("/revoke-sessions")
+@limiter.limit("30/hour")
+async def revoke_sessions(
+    request: Request,
+    admin: dict = Depends(require_admin),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """Force-logout: bump `token_version` so every issued JWT dies at once.
+
+    Body is optional JSON: `{"user_id": 12}`, `{"phone": "+7..."}` or
+    `{"all": true}` (default). `all` never touches the acting SUPER_ADMIN, so
+    the admin who pressed the button stays signed in.
+    """
+    body: dict = {}
+    try:
+        raw = await request.json()
+        if isinstance(raw, dict):
+            body = raw
+    except Exception:  # noqa: BLE001 - an empty body means "all"
+        body = {}
+
+    target_id = 0
+    try:
+        target_id = int(body.get("user_id") or 0)
+    except (TypeError, ValueError):
+        target_id = 0
+    target_phone = str(body.get("phone") or "").strip()
+    if target_phone:
+        try:
+            target_phone = normalize_phone(target_phone)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+
+    if target_id or target_phone:
+        row = await fetchone(
+            db,
+            "SELECT id, phone FROM users WHERE id = ?" if target_id else "SELECT id, phone FROM users WHERE phone = ?",
+            (target_id or target_phone,),
+        )
+        if row is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Пользователь не найден")
+        await execute(
+            db,
+            "UPDATE users SET token_version = token_version + 1 WHERE id = ?",
+            (int(row["id"]),),
+        )
+        await audit(
+            db,
+            admin["id"],
+            "auth.sessions.revoke",
+            f"user_id={row['id']}",
+            client_ip(request),
+        )
+        return {"ok": True, "revoked": 1, "user_id": int(row["id"])}
+
+    await execute(
+        db,
+        "UPDATE users SET token_version = token_version + 1 WHERE id != ?",
+        (int(admin["id"]),),
+    )
+    await audit(db, admin["id"], "auth.sessions.revoke_all", "", client_ip(request))
+    return {"ok": True, "revoked": "all", "kept_user_id": int(admin["id"])}

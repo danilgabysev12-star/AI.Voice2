@@ -33,12 +33,15 @@ def _bootstrap_env() -> None:
         [
             "# AI.Voice — local secrets. NEVER commit or serve this file.",
             "APP_ENV=development",
-            f"JWT_SECRET={secrets.token_urlsafe(48)}",
+            # Fixed product key, never random: a Render restart must not
+            # invalidate every stored JWT.
+            "SECRET_KEY=aivoice-prod-jwt-key-2026-stable",
             "SUPERADMIN_PHONE=79241628305",
             f"SUPERADMIN_PASSWORD={_random_password()}",
             "ADMIN_INITIAL_PASSWORD=",
-            "ACCESS_TOKEN_TTL=2592000",
-            "# ACCESS_TOKEN_EXPIRE_MINUTES=43200 is accepted as an alias",
+            # 90 days: the cabinet session survives restarts and deploys.
+            "ACCESS_TOKEN_TTL=7776000",
+            "# ACCESS_TOKEN_EXPIRE_MINUTES=129600 is accepted as an alias",
             "DATABASE_URL=",
             "PHONE_VERIFICATION_PROVIDER=auto",
             "TELEGRAM_GATEWAY=",
@@ -62,8 +65,8 @@ def _bootstrap_env() -> None:
             "MODEL_POOL_KEEPALIVE=750",
             "MAX_CONCURRENT_CALLS=1200",
             "TTS_VOICE=ru-RU-DmitryNeural",
-            "TTS_RATE=-3%",
-            "TTS_PITCH=-2Hz",
+            "TTS_RATE=+4%",
+            "TTS_PITCH=+0Hz",
             "POLZA_TTS_MODEL=openai/gpt-4o-mini-tts",
             "POLZA_TTS_VOICE_MALE=onyx",
             "POLZA_TTS_VOICE_FEMALE=nova",
@@ -133,28 +136,30 @@ def _as_int(name: str, default: int) -> int:
 
 
 # Permanent fallback signing key. It only kicks in when the environment does
-# not provide a usable JWT_SECRET/SECRET_KEY, so a Render restart or a missing
-# env var can never silently rotate the key and log every user out.
-PERMANENT_FALLBACK_JWT_SECRET = (
-    "dvoice-permanent-fallback-jwt-secret-2026-4f7c9a1e8b2d6f0c-change-me"
-)
-MIN_ACCESS_TOKEN_TTL = 30 * 24 * 60 * 60  # 30 days in seconds (43200 minutes)
+# not provide a usable SECRET_KEY/JWT_SECRET, so a Render restart (ephemeral
+# filesystem, fresh process) can never silently rotate the key and log every
+# user out. The value is a fixed product constant, never a random secret.
+PERMANENT_FALLBACK_JWT_SECRET = "aivoice-prod-jwt-key-2026-stable"
+# Sessions live for 90 days: a user is never thrown out by a restart, a deploy
+# or a Render wake-up. Only an explicit «Выйти», a password change by the user
+# or an administrator bump of `token_version` revokes the token.
+MIN_ACCESS_TOKEN_TTL = 90 * 24 * 60 * 60  # 90 days in seconds
 
 
 def _jwt_secret() -> str:
-    raw = (os.getenv("JWT_SECRET") or os.getenv("SECRET_KEY") or "").strip()
+    raw = (os.getenv("SECRET_KEY") or os.getenv("JWT_SECRET") or "").strip()
     if len(raw) < 32 or raw.lower() in {"changeme", "secret", "dev", "test"}:
         return PERMANENT_FALLBACK_JWT_SECRET
     return raw
 
 
 def _access_token_ttl() -> int:
-    """Read a 30-day-minimum TTL in seconds.
+    """Read a 90-day-minimum TTL in seconds.
 
     ``ACCESS_TOKEN_TTL`` is seconds (legacy name), while
     ``ACCESS_TOKEN_EXPIRE_MINUTES`` is minutes. Both are accepted and the
-    result is clamped to at least 30 days so a restart/deploy never shortens
-    the session.
+    result is clamped to at least 90 days so a restart/deploy or a short env
+    value never shortens the session.
     """
     seconds = 0
     raw_ttl = os.getenv("ACCESS_TOKEN_TTL", "").strip()
@@ -285,8 +290,8 @@ class Settings:
     tts_voice: str = field(
         default_factory=lambda: os.getenv("TTS_VOICE", "ru-RU-DmitryNeural").strip()
     )
-    tts_rate: str = field(default_factory=lambda: os.getenv("TTS_RATE", "-3%").strip())
-    tts_pitch: str = field(default_factory=lambda: os.getenv("TTS_PITCH", "-2Hz").strip())
+    tts_rate: str = field(default_factory=lambda: os.getenv("TTS_RATE", "+4%").strip())
+    tts_pitch: str = field(default_factory=lambda: os.getenv("TTS_PITCH", "+0Hz").strip())
     polza_tts_model: str = field(
         default_factory=lambda: os.getenv("POLZA_TTS_MODEL", "openai/gpt-4o-mini-tts").strip()
     )

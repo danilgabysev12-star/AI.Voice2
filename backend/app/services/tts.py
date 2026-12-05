@@ -1,29 +1,24 @@
-"""Speech output: ElevenLabs studio voice first, edge-tts / Kokoro reserve.
+"""Speech output: native Russian Edge neural voice (RU), ElevenLabs (EN).
 
-Primary: ElevenLabs `eleven_multilingual_v2` via
-POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id} with the
-`xi-api-key` header. Both languages use the same live-human pair of standard
-ElevenLabs voices that are included in the free API tier — Chris
-(iP95p4xoKVk53GoZ742B, natural conversational male) / Jessica
-(cgSgspJ2msm6clMCkdW9, bright articulate expressive female) — with one shared
-profile: stability 0.42 / similarity_boost 0.82 / style 0.35 / speaker boost
-on. Balanced stability keeps the voice clear and human while 0.35 style adds
-real conversational colour instead of a flat "smooth robot" monotone.
-All four IDs are overridable through ELEVENLABS_VOICE_MALE /
-ELEVENLABS_VOICE_FEMALE / ELEVENLABS_VOICE_RU_MALE /
-ELEVENLABS_VOICE_RU_FEMALE. Enabled purely by ELEVENLABS_API_KEY.
-Before synthesis `prepare_speech_text` strips markdown/symbol noise, keeps
-English words in Latin script (AI.Voice -> AI Voice) for a clean English
-accent inside Russian speech, and never lets a period or other symbol be
-voiced. Voice previews are never cached on disk: every request is a fresh
-ElevenLabs answer served with Cache-Control: no-store.
+Russian (`lang="ru"`) is rendered exclusively by the native Russian Edge
+neural network through `edge_tts.Communicate(clean_text, voice=..., rate="+4%")`:
+`ru-RU-DmitryNeural` (Евгений, мужской) and `ru-RU-SvetlanaNeural` (Ксения,
+женский). No ElevenLabs call is ever made for Russian, so the delivery always
+carries a native Moscow accent and never a translated accent or a wrong stress.
+Before synthesis `normalize_ru_speech` rewrites money, percent, brand names and
+Latin abbreviations into natural Russian words, drops emoji/markdown/slashes,
+turns long dashes into comma pauses and removes duplicated sentences, so no
+symbol, emoji or repeated answer is ever voiced. ElevenLabs is never charged
+for Russian traffic.
 
-Reserve (no key, or the API answered with an error): clean `edge-tts` neural
-voices `ru-RU-DmitryNeural` (Евгений) and `ru-RU-SvetlanaNeural` (Ксения) for
-Russian at a smooth +10% rate — no pitch shift, no SSML, no phonetic rewrites.
-If `FISH_API_KEY` is set and `d_voice_app/my_voice.mp3` exists, the same phrase
-is cloned through https://api.fish.audio/v1/tts instead.
-English: local `kokoro-onnx` (am_michael / af_heart); edge-tts en-US backup.
+English (`lang="en"`) keeps the ElevenLabs `eleven_multilingual_v2` studio
+voice via POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id} with the
+`xi-api-key` header — Chris (iP95p4xoKVk53GoZ742B) / Jessica
+(cgSgspJ2msm6clMCkdW9) with stability 0.42 / similarity_boost 0.82 / style
+0.35. Enabled purely by ELEVENLABS_API_KEY; the local `kokoro-onnx`
+(am_michael / af_heart) and edge-tts en-US stay as free reserves.
+Voice previews are never cached on disk: every request is a fresh render
+served with Cache-Control: no-store.
 
 Output: WAV from the model or MP3 from the network, transcoded once to MP3
 through the bundled ffmpeg (imageio-ffmpeg). Without ffmpeg the WAV bytes are
@@ -60,8 +55,11 @@ except Exception as exc:  # noqa: BLE001 - any import failure means "no edge fal
     log.warning("edge-tts is unavailable: %s", exc)
 
 RU_DEFAULT_SPEAKER = "eugene"
-# Russian delivery: plain edge-tts neural voice, smooth +10% pace, no pitch.
-RU_RATE = "+10%"
+# Russian delivery: native Edge neural voice, lively +4% pace, no pitch shift.
+RU_RATE = "+4%"
+# Native Russian Edge neural speakers: the only Russian engines in the product.
+RU_MALE_VOICE = "ru-RU-DmitryNeural"
+RU_FEMALE_VOICE = "ru-RU-SvetlanaNeural"
 RU_SAMPLE_RATE = 24000
 EN_SPEED = 1.08
 
@@ -264,16 +262,17 @@ KOKORO_VOICES_PATH = settings.root_dir / "models" / "voices-v1.0.bin"
 _kokoro_gap_cache = ""
 
 TTS_INSTRUCTION = (
-    "Голос: ElevenLabs eleven_multilingual_v2 при заданном "
-    "ELEVENLABS_API_KEY (ru/en: Chris / Jessica, stability 0.42, style 0.35), "
-    "иначе edge-tts ru-RU-DmitryNeural / ru-RU-SvetlanaNeural, темп +10%."
+    "Голос: русский — нативный Edge TTS ru-RU-DmitryNeural (мужской) / "
+    "ru-RU-SvetlanaNeural (женский), темп +4%, текст проходит "
+    "normalize_ru_speech; английский — ElevenLabs eleven_multilingual_v2 "
+    "при заданном ELEVENLABS_API_KEY."
 )
 TTS_INSTRUCTION_EN = "Local CPU voice (Kokoro / edge-tts)."
 
 _RU_VOICE_DEFS: dict[str, dict[str, str]] = {
     "eugene": {
         "id": "eugene",
-        "edge": "ru-RU-DmitryNeural",
+        "edge": RU_MALE_VOICE,
         "label": "Евгений",
         "gender": "male",
         "lang": "ru",
@@ -283,7 +282,7 @@ _RU_VOICE_DEFS: dict[str, dict[str, str]] = {
     },
     "xenia": {
         "id": "xenia",
-        "edge": "ru-RU-SvetlanaNeural",
+        "edge": RU_FEMALE_VOICE,
         "label": "Ксения",
         "gender": "female",
         "lang": "ru",
@@ -720,8 +719,9 @@ def _hz(raw: str | int | float | None, default: str, low: int = -40, high: int =
 async def synthesize_speech(text: str, **kwargs) -> tuple[bytes, dict[str, str]]:
     """Single entrypoint for every call line and the voice test button.
 
-    The phrase is handed over untouched: no phonetic rewrites, no syllable or
-    sentence slicing, no SSML and no `+` stripping.
+    Russian phrases go through `normalize_ru_speech` inside `synthesize`, so
+    money, percent, brands and emoji are spoken as natural Russian words.
+    English phrases are handed to ElevenLabs untouched.
     """
     return await synthesize(text, **kwargs)
 
@@ -836,6 +836,163 @@ def prepare_speech_text(raw: str, lang: str = "ru") -> str:
     return text.strip(" ,;:")
 
 
+# --------------------------------------------------------------------------- #
+# Russian speech normalizer
+# --------------------------------------------------------------------------- #
+# Everything below turns arbitrary product text into something the native
+# Russian Edge voice can read without a single accent slip, a voiced symbol or
+# a spelled-out emoji. Applied only to Russian (`lang="ru"`).
+_RU_SPOKEN_REPLACEMENTS: tuple[tuple[re.Pattern[str], str], ...] = (
+    # Brand names first: the dot in "AI.Voice" must never be read as "точка".
+    (re.compile(r"(?i)\bAI\s*\.\s*Voice\b"), "Эй-Ай Войс"),
+    (re.compile(r"(?i)\bAI\s+Voice\b"), "Эй-Ай Войс"),
+    (re.compile(r"(?i)\bWhats\s*App\b"), "Вотсап"),
+    (re.compile(r"(?i)\bTelegram\b"), "Телеграм"),
+    (re.compile(r"(?i)\bТелеграмм\b"), "Телеграм"),
+    # Latin abbreviations spelled the Russian way (no English accent).
+    (re.compile(r"(?i)\bCRM\b"), "цэ-эр-эм"),
+    (re.compile(r"(?i)\bAPI\b"), "апи"),
+    (re.compile(r"(?i)\bIT\b"), "ай-ти"),
+    # Money, percent, numbers-with-signs.
+    (re.compile(r"\s*₽"), " рублей"),
+    (re.compile(r"\s*€"), " евро"),
+    (re.compile(r"\s*\$"), " долларов"),
+    (re.compile(r"\s*%"), " процентов"),
+    (re.compile(r"№"), " номер "),
+)
+# Emoji, pictographs, dingbats, flags, variation selectors and zero-width
+# joiners: never spoken, always removed.
+_EMOJI_RE = re.compile(
+    "["
+    "\U0001F000-\U0001FAFF"  # emoji, symbols, pictographs, transport, flags
+    "\U00002600-\U000027BF"  # misc symbols + dingbats
+    "\U00002B00-\U00002BFF"  # arrows/stars
+    "\U0000FE00-\U0000FE0F"  # variation selectors
+    "\U0000E000-\U0000F8FF"  # private use
+    "\u200d\u20e3\u203c\u2049\u2122\u2139"
+    "]+"
+)
+# Markdown / UI noise that must not be voiced at all.
+_RU_NOISE_RE = re.compile(r"[\*#_\\|•·~^`<>\[\]{}«»\u201c\u201d\u201e]")
+# A long dash is a natural pause, not a dash spoken aloud.
+_RU_DASH_RE = re.compile(r"\s*[\u2014\u2013\u2015]\s*")
+_RU_SLASH_RE = re.compile(r"\s*/\s*")
+_RU_SPACE_RE = re.compile(r"[ \t]{2,}")
+_RU_EMPTY_PUNCT_RE = re.compile(r"^[\s,;:.!?-]+")
+_RU_TRAILING_PUNCT_RE = re.compile(r"[\s,;:-]+$")
+_RU_DUP_PUNCT_RE = re.compile(r"([,;:])(?:\s*[,;:])+")
+_RU_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?…])\s+")
+
+
+def _ru_signature(part: str) -> str:
+    """Comparison key for duplicate detection: letters and digits only."""
+    return re.sub(r"[^0-9a-zа-яё]+", "", part.lower())
+
+
+def _ru_dedupe(text: str) -> str:
+    """Drop duplicated sentences and duplicated adjacent clauses.
+
+    The assistant sometimes repeats its own answer ("Здравствуйте,
+    здравствуйте, ..."), and a repeated sentence sounds like a broken line.
+    Only immediately adjacent duplicates are removed, so intentional
+    repetition across paragraphs is preserved.
+    """
+    sentences: list[str] = []
+    previous = ""
+    for raw_part in _RU_SENTENCE_SPLIT_RE.split(text):
+        part = raw_part.strip()
+        if not part:
+            continue
+        signature = _ru_signature(part)
+        if signature and signature == previous:
+            continue
+        # Clause-level dedupe inside one sentence ("да, да, конечно").
+        clauses = [chunk.strip() for chunk in part.split(",")]
+        kept: list[str] = []
+        last_clause = ""
+        for clause in clauses:
+            clause_signature = _ru_signature(clause)
+            if (
+                clause_signature
+                and len(clause_signature) >= 5
+                and clause_signature == last_clause
+            ):
+                continue
+            kept.append(clause)
+            if clause_signature:
+                last_clause = clause_signature
+        merged = ", ".join(chunk for chunk in kept if chunk)
+        if merged:
+            sentences.append(merged)
+            previous = _ru_signature(merged)
+    # Join with a comma pause: a period is never voiced by the Russian voice.
+    return ", ".join(sentences)
+
+
+def normalize_ru_speech(text: str) -> str:
+    """Prepare Russian text for the native Edge neural voice.
+
+    Guarantees the synthesizer never sees a symbol, an emoji, a Latin
+    abbreviation it would mangle or a duplicated answer:
+
+    * `₽` → `рублей`, `%` → `процентов`, `WhatsApp` → `Вотсап`,
+      `Telegram` → `Телеграм`, `AI.Voice` → `Эй-Ай Войс`, `CRM` → `цэ-эр-эм`,
+      `IT` → `ай-ти`, `API` → `апи`;
+    * emoji, `*`, `#`, `/`, backticks and similar UI noise are removed;
+    * a long dash `—` becomes a natural comma pause;
+    * duplicated sentences / adjacent clauses are dropped once.
+
+    The result is punctuation-clean, so the voice reads it with a natural
+    Russian accent and correct pauses.
+    """
+    value = str(text or "")
+    if not value.strip():
+        return ""
+
+    # Invisible / typographic whitespace and quotes.
+    value = (
+        value.replace("\u00a0", " ")
+        .replace("\u202f", " ")
+        .replace("\u2009", " ")
+        .replace("\u200b", "")
+        .replace("\ufeff", "")
+        .replace("«", " ")
+        .replace("»", " ")
+    )
+    # Emoji and pictographs are never spoken.
+    value = _EMOJI_RE.sub(" ", value)
+    # Ellipsis is a pause, not three "точки".
+    value = re.sub(r"\.{2,}", ", ", value).replace("…", ", ")
+    # Brand names, money, percent and abbreviations -> natural Russian words.
+    for pattern, replacement in _RU_SPOKEN_REPLACEMENTS:
+        value = pattern.sub(replacement, value)
+    # Markdown bullets, list markers, dividers and stray brackets.
+    value = _RU_NOISE_RE.sub(" ", value)
+    # A dash is a pause; a slash separates ideas instead of being voiced.
+    value = _RU_DASH_RE.sub(", ", value)
+    value = _RU_SLASH_RE.sub(", ", value)
+    # Sentence dots are read as a pause, so they become commas: no "точка".
+    value = re.sub(r"(?<!\d)\.(?!\d)", ", ", value)
+    # Decimal separator is a comma in Russian; thousands dots are removed.
+    value = re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", "", value)
+    value = re.sub(r"(?<=\d)\.(?=\d)", ",", value)
+    # Tidy punctuation produced above.
+    value = re.sub(r"\s+([,;:!?])", r"\1", value)
+    value = _RU_DUP_PUNCT_RE.sub(r"\1", value)
+    # "слово!, дальше" -> "слово! дальше": no comma right after ! or ?.
+    value = re.sub(r"([!?])\s*,\s*", r"\1 ", value)
+    value = re.sub(r",\s*,+", ", ", value)
+    value = _RU_SPACE_RE.sub(" ", value)
+    lines = [_RU_EMPTY_PUNCT_RE.sub("", line).strip() for line in value.splitlines()]
+    value = " ".join(line for line in lines if line)
+    # No duplicated answers.
+    value = _ru_dedupe(value)
+    # Final tidy after dedupe: it joins phrases, so no comma may sit after !/?.
+    value = re.sub(r"([!?])\s*,\s*", r"\1 ", value)
+    value = _RU_TRAILING_PUNCT_RE.sub("", value)
+    value = re.sub(r"\s{2,}", " ", value)
+    return value.strip(" ,;:")
+
 
 def _cache_get(key: tuple[str, ...]) -> tuple[bytes, str, str, str] | None:
     data = _cache.get(key)
@@ -866,34 +1023,23 @@ def _ru_edge_voice(preset: dict[str, str]) -> str:
 
 
 async def _russian_speech(text: str, preset: dict[str, str]) -> tuple[bytes, str, str]:
-    """RU: ElevenLabs studio voice → (optional Fish clone) → clean edge-tts.
+    """RU: native Russian Edge neural voice only — Dmitry (male) / Svetlana (female).
 
-    Without ELEVENLABS_API_KEY the very first attempt is skipped, so a cloud
-    deployment with no key boots straight onto edge-tts (+10%, no pitch).
+    ElevenLabs is never called here: Russian speech must carry a native Moscow
+    accent, so the phrase is rendered by `edge_tts.Communicate(...)` with the
+    selected native speaker at a lively `+4%` pace. The caller has already
+    cleaned the text through `normalize_ru_speech`.
     """
+    if edge_tts is None:
+        raise TtsUnavailable("edge-tts не установлен на сервере")
     edge_voice = _ru_edge_voice(preset)
-    if elevenlabs_ready():
-        try:
-            mp3 = await _elevenlabs_speech(text, preset)
-            log.info("ru elevenlabs voice=%s chars=%s", elevenlabs_voice_id(preset), len(text))
-            return mp3, "audio/mpeg", "elevenlabs"
-        except Exception as exc:  # noqa: BLE001 - keep the local/network reserves alive
-            log.warning("ru elevenlabs failed (%s), trying next engine", type(exc).__name__)
-    else:
-        log.info("ru elevenlabs skipped: ELEVENLABS_API_KEY is not set")
-    if os.getenv("FISH_API_KEY", "").strip() and MY_VOICE_PATH.is_file():
-        try:
-            mp3 = await _fish_speech(text)
-            log.info("ru fish clone voice chars=%s", len(text))
-            return mp3, "audio/mpeg", "fish-audio"
-        except Exception as exc:  # noqa: BLE001 - edge-tts stays the reserve
-            log.warning("ru fish failed (%s), using edge-tts", type(exc).__name__)
     try:
         mp3 = await _edge_speech_rate(text, edge_voice, RU_RATE)
-        return mp3, "audio/mpeg", "edge-tts"
     except Exception as exc:  # noqa: BLE001 - no Russian engine left
         log.warning("ru edge-tts failed (%s), no Russian voice available", type(exc).__name__)
         raise TtsUnavailable("Русский голос временно недоступен") from exc
+    log.info("ru edge-tts voice=%s rate=%s chars=%s", edge_voice, RU_RATE, len(text))
+    return mp3, "audio/mpeg", "edge-tts"
 
 
 async def _english_speech(text: str, preset: dict[str, str], speed: float) -> tuple[bytes, str, str]:
@@ -936,7 +1082,10 @@ async def synthesize(
     """Return (audio bytes, meta). Raises TtsUnavailable / TtsInputError."""
     preset = resolve_voice(voice, lang)
     wanted = "en" if str(preset.get("lang") or "ru").startswith("en") else "ru"
-    spoken = prepare_speech_text(clean_text(text), wanted) or clean_text(text)
+    base_text = prepare_speech_text(clean_text(text), wanted) or clean_text(text)
+    # Russian always passes the speech normalizer: money/percent/brands become
+    # Russian words, emoji and symbols disappear, no accent slip is possible.
+    spoken = normalize_ru_speech(base_text) if wanted == "ru" else base_text
     if not spoken.strip(" .,;:!?"):
         raise TtsInputError("Пустой текст для озвучки")
     if wanted == "ru":
@@ -950,13 +1099,20 @@ async def synthesize(
         min(MAX_SPEED, float(speed or (EN_SPEED if wanted == "en" else DEFAULT_SPEED))),
     )
 
+    # RU is always native edge-tts, so an ElevenLabs key must never change the
+    # cache identity of a Russian phrase.
+    engine_tag = (
+        f"edge-tts:{_ru_edge_voice(preset)}:{RU_RATE}"
+        if wanted == "ru"
+        else (ELEVENLABS_ENGINE_TAG if elevenlabs_ready() else "reserve")
+    )
     cache_key = (
         "local",
         wanted,
         preset.get("id", ""),
         f"{speed_value:.2f}",
         # A new engine/model must never be served audio from the previous one.
-        f"engine:{ELEVENLABS_ENGINE_TAG if elevenlabs_ready() else 'reserve'}",
+        f"engine:{engine_tag}",
         spoken,
     )
     cached = _cache_get(cache_key)
@@ -979,11 +1135,7 @@ async def synthesize(
         model = ELEVENLABS_MODEL if provider == "elevenlabs" else preset.get("id", "")
     else:
         audio, mime, provider = await _russian_speech(spoken, preset)
-        model = (
-            ELEVENLABS_MODEL if provider == "elevenlabs"
-            else _ru_edge_voice(preset) if provider == "edge-tts"
-            else provider
-        )
+        model = _ru_edge_voice(preset)
 
     _cache_put(cache_key, audio, mime, provider, model)
     return audio, {
@@ -1019,11 +1171,11 @@ async def preview_voice(
 ) -> tuple[bytes, dict[str, str]]:
     """Always generate a fresh preview; never read or write a disk cache.
 
-    A stale MP3 recorded by an older engine (Adam/Charlotte, edge-tts, ...)
+    A stale MP3 recorded by an older engine (Adam/Charlotte, ElevenLabs RU, ...)
     must never be replayed, so the old preview cache is fully disabled on both
-    sides: no file is read, no file is written, and every request goes to
-    ElevenLabs for a brand-new answer. The router additionally answers with
-    Cache-Control: no-store, max-age=0.
+    sides: no file is read, no file is written, and every request renders a
+    brand-new answer (native edge-tts for RU, ElevenLabs for EN). The router
+    additionally answers with Cache-Control: no-store, max-age=0.
 
     `text` is the optional custom phrase typed into the call opener. When it is
     non-empty the clicked voice reads exactly that text; an empty field keeps
@@ -1081,7 +1233,6 @@ def _voice_rows() -> list[dict[str, str]]:
 def catalog() -> dict[str, object]:
     library = catalog_voices()
     kokoro_gap = _kokoro_gap_check()
-    fish_ready = bool(os.getenv("FISH_API_KEY", "").strip()) and MY_VOICE_PATH.is_file()
     return {
         "voices": _voice_rows(),
         "library": [
@@ -1099,7 +1250,7 @@ def catalog() -> dict[str, object]:
                 "sample_url": item.get("sample_url", ""),
                 "default": item.get("key") == catalog_default(str(item.get("lang") or "ru")),
                 # Previews are never cached on disk: every click is a fresh
-                # ElevenLabs render served by /api/voice/preview/{key}.
+                # render (native edge-tts for RU) served by /api/voice/preview/{key}.
                 "preview": False,
                 "preview_url": "",
             }
@@ -1111,9 +1262,10 @@ def catalog() -> dict[str, object]:
         "speed_en": EN_SPEED,
         "speed_range": [MIN_SPEED, MAX_SPEED],
         "fillers": list(FILLERS),
-        "engine": f"elevenlabs-{ELEVENLABS_MODEL} + kokoro-onnx-en",
-        "primary": "elevenlabs" if elevenlabs_ready() else "edge-tts",
-        "fallback": "fish-audio/edge-tts ru-RU (RU) / kokoro-onnx + edge-tts en-US (EN)",
+        "engine": f"edge-tts-ru (RU) + elevenlabs-{ELEVENLABS_MODEL} (EN)",
+        "primary": "edge-tts",
+        "primary_en": "elevenlabs" if elevenlabs_ready() else "kokoro-onnx",
+        "fallback": "edge-tts ru-RU-DmitryNeural/SvetlanaNeural (RU) / kokoro-onnx + edge-tts en-US (EN)",
         "elevenlabs_model": ELEVENLABS_MODEL,
         "elevenlabs_ready": elevenlabs_ready(),
         "elevenlabs_voices": {
@@ -1131,8 +1283,9 @@ def catalog() -> dict[str, object]:
         "piper_ready": False,
         "piper_note": "Piper is no longer used",
         "ru_rate": RU_RATE,
-        "ru_voices": ["ru-RU-DmitryNeural", "ru-RU-SvetlanaNeural"],
-        "fish_clone_ready": fish_ready,
+        "ru_voices": [RU_MALE_VOICE, RU_FEMALE_VOICE],
+        # Russian speech is native edge-tts only; the voice clone is retired.
+        "fish_clone_ready": False,
         "instructions": TTS_INSTRUCTION,
         "languages": ["ru", "en"],
         "max_text": MAX_TEXT,

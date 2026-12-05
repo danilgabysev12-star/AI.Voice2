@@ -964,20 +964,28 @@
     let data = {};
     try { data = await response.json(); } catch (_) { /* empty */ }
     if (!response.ok) {
-      if (response.status === 401 && state.token && !options.keepSession) {
-        // Never wipe localStorage because of a transient auth/network hiccup.
-        // The persisted token/profile stay until the user presses «Выйти».
+      let detail = data.detail;
+      const code = (detail && typeof detail === 'object' && (detail.code || detail.legacy_code)) || '';
+      // The ONLY server verdicts that end a session: an administrator/agent
+      // revoked `token_version` (SESSION_REVOKED) or the account was banned.
+      // A Render cold start (502/503), a timeout, a 500 or any other 401 keeps
+      // the stored JWT and every saved field: the user is never thrown out.
+      if (code === 'ACCOUNT_BANNED' || code === 'account_banned') {
+        showBanScreen(detail);
+        clearSession();
+      } else if (code === 'SESSION_REVOKED' || code === 'ACCOUNT_DISABLED') {
+        clearSession();
+        toast('Сессия завершена администратором. Войдите снова.', true);
+      } else if (response.status === 401 && state.token && !options.keepSession && code === 'TOKEN_INVALID') {
         handleAuthExpired();
       }
-      let detail = data.detail;
       if (Array.isArray(detail)) detail = detail.map((d) => d.msg || 'Некорректные данные').join('; ');
       if (detail && typeof detail === 'object') {
-        if (detail.code === 'account_banned') showBanScreen(detail);
         detail = detail.message || detail.ban_reason || `Ошибка ${response.status}`;
       }
       const err = new Error(detail || `Ошибка ${response.status}`);
       err.status = response.status;
-      err.code = (data.detail && data.detail.code) || '';
+      err.code = code;
       throw err;
     }
     return data;
@@ -1015,8 +1023,8 @@
 
   /* ---------------- session ---------------- */
   function handleAuthExpired() {
-    // Keep token + cached profile in localStorage; only the current tab shows
-    // the login form so the user can re-enter the password if truly needed.
+    // Token signature/expiry only: keep token + cached profile in localStorage
+    // and show the login form in this tab. A network blip never reaches here.
     state.authExpired = true;
     updateAuthUI();
     toast('Нужно войти повторно. Поля и настройки сохранены.', true);
@@ -1072,8 +1080,9 @@
     if (logout) logout.textContent = en ? 'Sign out' : 'Выйти';
     el.classList.remove('hidden');
     document.body.classList.add('ban-active');
-    // Drop the dead token from this tab, but keep the persisted copy: only an
-    // explicit «Выйти» or a real 401 may erase aivoice_token from storage.
+    // A ban is an explicit server verdict (403 ACCOUNT_BANNED): the caller
+    // (api()) also wipes the persisted session because this account can never
+    // be used again. Nothing else may log the user out.
     state.token = '';
     state.user = null;
     state.authExpired = false;
@@ -1106,11 +1115,25 @@
       if (isAdmin()) loadAdmin();
       loadOrders();
       refreshDialPlan();
+      // Background renewal: an actively used cabinet always holds a fresh
+      // 90-day JWT. Failures are silent (offline / Render wake-up 502/503).
+      try {
+        const fresh = await api('/api/auth/refresh', { method: 'POST', keepSession: true });
+        if (fresh && fresh.token) {
+          state.token = fresh.token;
+          state.user = fresh.user || state.user;
+          state.entitlements = fresh.entitlements || state.entitlements;
+          persistSession();
+        }
+      } catch (_) { /* keep the existing token */ }
       await loadCloudState();
     } catch (error) {
-      // 502/503 while Render wakes up, offline, timeouts — keep the cached
-      // session and every saved field. Only a real 401 asks for a re-login.
-      if (error.status === 401) handleAuthExpired();
+      // 502/503 while Render wakes up, offline, timeouts, 5xx — keep the cached
+      // session and every saved field. api() has already ended the session only
+      // for an explicit SESSION_REVOKED / ACCOUNT_BANNED verdict.
+      if (error.code === 'SESSION_REVOKED' || error.code === 'ACCOUNT_BANNED' || error.code === 'account_banned') {
+        clearSession();
+      }
     }
   }
 
@@ -1388,16 +1411,22 @@
     if (value === 'fish-audio') {
       return { ru: 'Озвучено: Fish Audio, клон голоса', en: 'Voiced by: Fish Audio clone' };
     }
+    if (value === 'edge-tts') {
+      return {
+        ru: 'Озвучено: нативный русский нейроголос Microsoft Edge',
+        en: 'Voiced by: native Russian Microsoft Edge neural voice'
+      };
+    }
     return {
-      ru: 'Озвучено: резервный голос edge-tts',
-      en: 'Voiced by: fallback voice edge-tts'
+      ru: 'Озвучено: нейроголос сервера',
+      en: 'Voiced by: server neural voice'
     };
   }
 
   // The opener field is the single source of the spoken preview: whatever the
   // user typed there ("Стартовая фраза / шаблон начала звонка") is voiced with
-  // the selected ElevenLabs voice and language. An empty field falls back to the
-  // catalog preview line on the server.
+  // the selected voice and language (native edge-tts for RU, ElevenLabs for EN).
+  // An empty field falls back to the catalog preview line on the server.
   function previewTextFromOpener() {
     const field = $('#callOpening');
     return String(field && field.value ? field.value : '').trim().slice(0, 400);
@@ -1622,7 +1651,7 @@
         ? 'ElevenLabs Studio'
         : (state.audio.provider === 'silero' || state.audio.provider === 'silero-v3_en'
           ? 'Silero, локальный CPU'
-          : (state.audio.provider === 'kokoro' ? 'Kokoro, локальный CPU' : 'edge-tts'));
+          : (state.audio.provider === 'kokoro' ? 'Kokoro, локальный CPU' : 'Microsoft Edge, нативный русский'));
       note.textContent = `Играет живой нейроголос (${provider}). Нажмите ещё раз для остановки.`;
     }
   }

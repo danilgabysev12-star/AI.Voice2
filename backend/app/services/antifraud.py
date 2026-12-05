@@ -295,7 +295,9 @@ def summary(findings: list[Finding]) -> str:
 def blocked_detail(findings: list[Finding] | None = None, reason: str = "") -> dict:
     """Structured 403 payload the web client turns into the ban screen."""
     return {
-        "code": "account_banned",
+        # Machine-readable code: the only ban value the client wipes a session for.
+        "code": "ACCOUNT_BANNED",
+        "legacy_code": "account_banned",
         "message": BAN_MESSAGE_RU,
         "message_en": BAN_MESSAGE_EN,
         "ban_reason": reason or (summary(findings) if findings else ""),

@@ -543,3 +543,51 @@ def test_user_state_round_trip_and_auth_required(client, user):
         headers=user["headers"],
     )
     assert too_big.status_code == 413
+
+
+def test_ru_speech_normalizer_speaks_plain_russian():
+    from app.services import tts
+
+    spoken = tts.normalize_ru_speech(
+        "Цена 1990 ₽, скидка 25%! WhatsApp и Telegram — AI.Voice, CRM, IT, API 😀🚀 *акция* #1/2"
+    )
+    for expected in ("рублей", "процентов", "Вотсап", "Телеграм", "Эй-Ай Войс", "цэ-эр-эм", "апи", "ай-ти"):
+        assert expected in spoken
+    for forbidden in ("₽", "%", "*", "#", "/", "😀", "WhatsApp", "Telegram", "AI.Voice", "CRM", "API"):
+        assert forbidden not in spoken
+    # A duplicated answer is spoken once.
+    assert tts.normalize_ru_speech("Здравствуйте! Здравствуйте! Это тест.") == "Здравствуйте! Это тест"
+    assert tts.RU_RATE == "+4%"
+    assert tts.RU_MALE_VOICE == "ru-RU-DmitryNeural"
+    assert tts.RU_FEMALE_VOICE == "ru-RU-SvetlanaNeural"
+
+
+def test_jwt_lives_90_days_and_survives_restart():
+    from app.config import PERMANENT_FALLBACK_JWT_SECRET, settings
+
+    # A restart must never rotate the signing key: it is a fixed constant.
+    assert settings.jwt_secret
+    assert settings.access_token_ttl >= 90 * 24 * 60 * 60
+    assert PERMANENT_FALLBACK_JWT_SECRET == "aivoice-prod-jwt-key-2026-stable"
+
+
+def test_refresh_renews_session_and_admin_revoke_kills_it(client, user, admin_headers):
+    refreshed = client.post("/api/auth/refresh", headers=user["headers"])
+    assert refreshed.status_code == 200, refreshed.text
+    body = refreshed.json()
+    assert body["refreshed"] is True
+    assert body["expires_in"] >= 90 * 24 * 60 * 60
+    fresh_headers = {"Authorization": f"Bearer {body['token']}", "X-Device-Id": user["device"]}
+    assert client.get("/api/auth/me", headers=fresh_headers).status_code == 200
+
+    revoked = client.post(
+        "/api/admin/revoke-sessions", json={"phone": user["phone"]}, headers=admin_headers
+    )
+    assert revoked.status_code == 200, revoked.text
+    assert revoked.json()["revoked"] == 1
+
+    dead = client.get("/api/auth/me", headers=fresh_headers)
+    assert dead.status_code == 401
+    assert dead.json()["detail"]["code"] == "SESSION_REVOKED"
+    # The admin who pressed the button is still signed in.
+    assert client.get("/api/auth/me", headers=admin_headers).status_code == 200

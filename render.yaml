@@ -15,11 +15,12 @@ services:
       # Neon.tech PostgreSQL connection string (postgresql://...?sslmode=require)
       - key: DATABASE_URL
         sync: false
-      - key: JWT_SECRET
-        generateValue: true
-      # Keep users signed in for 30 days across Render sleep/restart cycles.
+      - key: SECRET_KEY
+        value: aivoice-prod-jwt-key-2026-stable
+      # 90 days: a restart/deploy never logs an active user out. Only
+      # «Выйти», token_version revocation or a ban ends the session.
       - key: ACCESS_TOKEN_TTL
-        value: "2592000"
+        value: "7776000"
       - key: SUPERADMIN_PHONE
         value: "79241628305"
       - key: SUPERADMIN_PASSWORD
@@ -43,7 +44,7 @@ services:
         generateValue: true
       - key: POLZA_API_KEY
         sync: false
-      # ElevenLabs works directly from US/EU Render regions (no RU geo-block)
+      # ElevenLabs is used ONLY for the English (EN) edition.
       - key: ELEVENLABS_API_KEY
         sync: false
       - key: ELEVENLABS_MODEL
@@ -70,6 +71,14 @@ services:
         value: "0.82"
       - key: ELEVENLABS_STYLE
         value: "0.35"
+      # Russian speech is native Microsoft Edge TTS (ru-RU-DmitryNeural /
+      # ru-RU-SvetlanaNeural) at +4% — no accent, no ElevenLabs charge.
+      - key: TTS_VOICE
+        value: ru-RU-DmitryNeural
+      - key: TTS_RATE
+        value: "+4%"
+      - key: TTS_PITCH
+        value: "+0Hz"
       - key: SBP_PHONE
         value: "+7 924 162-83-05"
       - key: ALLOWED_HOSTS

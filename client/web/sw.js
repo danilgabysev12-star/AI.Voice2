@@ -1,5 +1,5 @@
 /* AI.Voice PWA service worker вЂ” offline shell, never caches API responses */
-const CACHE = 'aivoice-v5.4.0-beta';
+const CACHE = 'aivoice-v5.5.0-beta';
 const SHELL = [
   '/',
   '/config.js',

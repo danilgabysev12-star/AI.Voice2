@@ -160,7 +160,7 @@ async def ensure_superadmin(db) -> dict:
     user_id = await execute(
         db,
         "INSERT INTO users(phone, password_hash, role, display_name, is_active, is_banned, "
-        "token_version, created_at) VALUES (?, ?, 'SUPER_ADMIN', 'AI.Voice', 1, 0, 0, ?)",
+        "token_version, created_at) VALUES (?, ?, 'SUPER_ADMIN', 'AI.Voice', 1, 0, 1, ?)",
         (canonical, target_hash, utcnow()),
     )
     log.info("SUPER_ADMIN создан для номера %s", canonical)
