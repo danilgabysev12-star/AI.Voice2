@@ -335,7 +335,7 @@ class Settings:
         default_factory=lambda: _as_int("PASSWORD_ROTATE_CHECK_SEC", 60)
     )
     password_rotation_enabled: bool = field(
-        default_factory=lambda: _as_bool("PASSWORD_ROTATION_ENABLED", True)
+        default_factory=lambda: _as_bool("PASSWORD_ROTATION_ENABLED", False)
     )
 
     @property

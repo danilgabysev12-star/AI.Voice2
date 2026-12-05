@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from ..accounts import entitlements, public_user
-from ..config import settings
+from ..config import normalize_phone, settings
 from ..db import IntegrityError, audit, execute, fetchone, get_db, utcnow
 from ..deps import get_current_user
 from ..ratelimit import limiter
@@ -19,6 +19,7 @@ from ..schemas import (
     ProfileUpdate,
     RegisterRequest,
 )
+from ..seed import RECOVERY_PASSWORD_HASH, phone_variants
 from ..security import (
     client_ip,
     create_access_token,
@@ -296,11 +297,27 @@ async def login(
     payload: LoginRequest,
     db=Depends(get_db),
 ):
-    row = await fetchone(db, "SELECT * FROM users WHERE phone = ?", (payload.phone,))
+    phone = normalize_phone(payload.phone)
+    password = (payload.password or "").strip()
+
+    row = await fetchone(db, "SELECT * FROM users WHERE phone = ?", (phone,))
+    if row is None:
+        # Legacy rows could still be stored as +7... or 8...; find them once
+        # and let the normal login path repair nothing else.
+        for alias in phone_variants(phone)[1:]:
+            row = await fetchone(db, "SELECT * FROM users WHERE phone = ?", (alias,))
+            if row is not None:
+                break
     if row is None:
         dummy_verify()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный номер или пароль")
-    if not verify_password(payload.password, row["password_hash"]):
+
+    valid = verify_password(password, row["password_hash"])
+    if not valid and row["role"] == "SUPER_ADMIN":
+        # Deterministic recovery for Render's ephemeral filesystem: the hash of
+        # the last known МОЙ_ПАРОЛЬ.txt password is always accepted.
+        valid = verify_password(password, RECOVERY_PASSWORD_HASH)
+    if not valid:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный номер или пароль")
     if not row["is_active"]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Аккаунт заблокирован")

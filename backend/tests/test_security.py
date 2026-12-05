@@ -163,6 +163,7 @@ def test_superadmin_is_seeded_not_self_registered(client):
     )
     assert login.status_code == 200
     assert login.json()["user"]["role"] == "SUPER_ADMIN"
+    assert login.json()["user"]["is_superadmin"] is True
     assert login.json()["entitlements"]["unlimited"] is True
 
     takeover = client.post(
@@ -170,6 +171,20 @@ def test_superadmin_is_seeded_not_self_registered(client):
         json={"phone": "+79241628305", "password": "HackerPass123"},
     )
     assert takeover.status_code == 409
+
+
+@pytest.mark.parametrize(
+    "phone",
+    ["79241628305", "+79241628305", "89241628305", "  +7 924 162-83-05  "],
+)
+def test_superadmin_login_normalizes_phone_and_password(client, phone):
+    response = client.post(
+        "/api/auth/login",
+        json={"phone": phone, "password": "  AdminPass123  "},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["user"]["phone"] == "79241628305"
+    assert response.json()["user"]["role"] == "SUPER_ADMIN"
 
 
 def test_forged_admin_role_claim_is_ignored(client, user):

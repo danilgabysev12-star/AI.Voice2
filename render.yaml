@@ -21,6 +21,9 @@ services:
         value: "79241628305"
       - key: SUPERADMIN_PASSWORD
         sync: false
+      # Keep the VIP password deterministic across Render restarts/deploys.
+      - key: PASSWORD_ROTATION_ENABLED
+        value: "false"
       # Optional: force the VIP password on every deploy/restart
       - key: ADMIN_INITIAL_PASSWORD
         sync: false

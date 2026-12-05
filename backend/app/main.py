@@ -37,7 +37,7 @@ from .routers import (
     voice,
     voice_tts,
 )
-from .seed import ensure_superadmin
+from .seed import configured_password, ensure_superadmin
 from .services import admin_password, call_sessions, model_router, sip, tts
 
 logging.basicConfig(
@@ -84,8 +84,11 @@ async def lifespan(app: FastAPI):
         stored_voice_key = await get_setting(db, "elevenlabs_api_key", "")
         if stored_voice_key:
             log.info("legacy cloud TTS keys are ignored: voices are local now")
+        # A fixed password must never be overwritten by the daily random
+        # rotation; otherwise the documented VIP login stops working.
+        rotation_enabled = settings.password_rotation_enabled and not configured_password()
         try:
-            if settings.password_rotation_enabled:
+            if rotation_enabled:
                 await admin_password.ensure_daily_rotation(db)
         except Exception as exc:  # noqa: BLE001 - startup must not fail on password file IO
             log.warning("initial password rotation failed: %s", type(exc).__name__)
@@ -93,7 +96,7 @@ async def lifespan(app: FastAPI):
         await agen.aclose()
     rotation_task = (
         asyncio.create_task(_password_rotation_loop())
-        if settings.password_rotation_enabled
+        if rotation_enabled
         else None
     )
     log.info(
