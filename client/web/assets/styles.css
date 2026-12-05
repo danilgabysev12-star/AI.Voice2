@@ -1191,3 +1191,59 @@ section[id] { scroll-margin-top: 86px; }
 .voice-meta { font-size: 10px; color: var(--muted-2); }
 .voice-library-card { grid-column: 1 / -1; }
 @media (max-width: 899px) { .voice-library { grid-template-columns: 1fr; } }
+
+/* ===== Security / anti-fraud warning ===== */
+.security-warning {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 14px 0 12px;
+  padding: 13px 15px;
+  border: 1px solid rgba(248, 113, 113, .38);
+  border-left: 3px solid #f87171;
+  border-radius: 13px;
+  background: linear-gradient(180deg, rgba(248, 113, 113, .11), rgba(248, 113, 113, .04));
+  color: #fecaca;
+}
+.security-warning.compact { margin: 12px 0 4px; padding: 11px 13px; }
+.security-warning-icon { font-size: 17px; line-height: 1.2; }
+.security-warning strong { display: block; font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; color: #fca5a5; margin-bottom: 3px; }
+.security-warning p { margin: 0; font-size: 12.5px; line-height: 1.5; color: #f8d4d4; }
+
+/* ===== Banned account screen ===== */
+body.ban-active { overflow: hidden; }
+.ban-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+  background: rgba(4, 6, 11, .93);
+  backdrop-filter: blur(9px);
+}
+.ban-card {
+  max-width: 520px;
+  width: 100%;
+  padding: 28px 26px;
+  border: 1px solid rgba(248, 113, 113, .45);
+  border-radius: 20px;
+  text-align: center;
+  box-shadow: 0 30px 90px rgba(248, 113, 113, .18);
+}
+.ban-icon { font-size: 38px; line-height: 1; margin-bottom: 10px; }
+.ban-card h2 { margin: 8px 0 10px; font-size: 20px; line-height: 1.35; color: #fecaca; }
+.ban-card p { margin: 0 0 10px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.ban-card .ban-note { color: #fca5a5; }
+.ban-card .ban-contact { font-size: 12px; color: var(--muted-2); margin-bottom: 18px; }
+
+/* ===== VIP admin: antifraud incident journal ===== */
+.incident-title { margin: 16px 0 8px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted-2); }
+.incident-log { display: flex; flex-direction: column; gap: 7px; max-height: 260px; overflow-y: auto; }
+.incident-item { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: rgba(255,255,255,.02); }
+.incident-item.danger { border-color: rgba(248, 113, 113, .45); background: rgba(248, 113, 113, .07); }
+.incident-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.incident-head strong { font-size: 11.5px; letter-spacing: .03em; color: #fca5a5; }
+.incident-head span { font-size: 10.5px; color: var(--muted-2); white-space: nowrap; }
+.incident-item p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); word-break: break-word; }

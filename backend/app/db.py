@@ -129,6 +129,8 @@ CREATE TABLE IF NOT EXISTS users (
     role          TEXT NOT NULL DEFAULT 'USER' CHECK (role IN ('USER','SUPER_ADMIN')),
     display_name  TEXT NOT NULL DEFAULT '',
     is_active     INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+    is_banned     INTEGER NOT NULL DEFAULT 0 CHECK (is_banned IN (0,1)),
+    ban_reason    TEXT,
     token_version INTEGER NOT NULL DEFAULT 0,
     created_at    TEXT NOT NULL
 );
@@ -276,6 +278,8 @@ CREATE TABLE IF NOT EXISTS users (
     role          TEXT NOT NULL DEFAULT 'USER' CHECK (role IN ('USER','SUPER_ADMIN')),
     display_name  TEXT NOT NULL DEFAULT '',
     is_active     INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+    is_banned     INTEGER NOT NULL DEFAULT 0 CHECK (is_banned IN (0,1)),
+    ban_reason    TEXT,
     token_version INTEGER NOT NULL DEFAULT 0,
     created_at    TEXT NOT NULL
 );
@@ -445,6 +449,8 @@ async def _init_sqlite() -> None:
         await raw.execute("PRAGMA foreign_keys = ON")
         await raw.executescript(SQLITE_SCHEMA)
         for table, column, ddl in (
+            ("users", "is_banned", "ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0"),
+            ("users", "ban_reason", "ALTER TABLE users ADD COLUMN ban_reason TEXT"),
             ("orders", "quantity", "ALTER TABLE orders ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1"),
             ("calls", "model", "ALTER TABLE calls ADD COLUMN model TEXT NOT NULL DEFAULT ''"),
             ("calls", "phone", "ALTER TABLE calls ADD COLUMN phone TEXT NOT NULL DEFAULT ''"),
@@ -476,6 +482,8 @@ async def _init_postgres() -> None:
             if statement.strip():
                 await raw.execute(statement)
         await raw.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS quantity INTEGER NOT NULL DEFAULT 1")
+        await raw.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned INTEGER NOT NULL DEFAULT 0")
+        await raw.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT")
         await raw.execute("ALTER TABLE calls ADD COLUMN IF NOT EXISTS model TEXT NOT NULL DEFAULT ''")
         await raw.execute("ALTER TABLE calls ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT ''")
         await raw.execute("ALTER TABLE calls ADD COLUMN IF NOT EXISTS outcome TEXT NOT NULL DEFAULT ''")

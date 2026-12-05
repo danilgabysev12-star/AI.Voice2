@@ -167,8 +167,8 @@ async def reject_order(
 async def list_users(admin: dict = Depends(require_admin), db: aiosqlite.Connection = Depends(get_db)):
     rows = await fetchall(
         db,
-        "SELECT id, phone, role, display_name, is_active, created_at FROM users "
-        "ORDER BY id DESC LIMIT 200",
+        "SELECT id, phone, role, display_name, is_active, is_banned, ban_reason, created_at "
+        "FROM users ORDER BY id DESC LIMIT 200",
     )
     return {
         "users": [
@@ -178,6 +178,8 @@ async def list_users(admin: dict = Depends(require_admin), db: aiosqlite.Connect
                 "role": r["role"],
                 "display_name": r["display_name"],
                 "is_active": bool(r["is_active"]),
+                "is_banned": bool(r["is_banned"]),
+                "ban_reason": r["ban_reason"] or "",
                 "created_at": r["created_at"],
             }
             for r in rows

@@ -24,6 +24,11 @@ OPENING_PRESETS: list[dict[str, str]] = [
             "Увидел вашу компанию на картах — подскажите, вам сейчас актуальны новые заявки "
             "из интернета или новый современный сайт?"
         ),
+        "text_en": (
+            "Hi there! This is Chris from AI Voice Studio. I came across your business online — "
+            "quick question, are you currently looking to bring in more leads with a modern website "
+            "or AI voice assistant?"
+        ),
     },
     {
         "id": "sales_ai",
@@ -33,6 +38,11 @@ OPENING_PRESETS: list[dict[str, str]] = [
             "Увидел вашу компанию на картах — скажите, вам интересно, чтобы сайт и ИИ-ассистент "
             "сами принимали заявки и отвечали клиентам круглосуточно?"
         ),
+        "text_en": (
+            "Hi there! This is Chris from AI Voice Studio. I saw your company online — "
+            "would you be interested in a website and an AI assistant that take requests and "
+            "answer customers around the clock?"
+        ),
     },
     {
         "id": "cold",
@@ -40,6 +50,10 @@ OPENING_PRESETS: list[dict[str, str]] = [
         "text": (
             "Здравствуйте! Меня зовут Алексей, компания AI.Voice. Удобно две минуты? "
             "Я звоню по поводу автоматизации звонков вашим клиентам."
+        ),
+        "text_en": (
+            "Hello! My name is Chris from AI Voice. Do you have two minutes? "
+            "I'm calling about automating calls to your customers."
         ),
     },
     {
@@ -49,6 +63,10 @@ OPENING_PRESETS: list[dict[str, str]] = [
             "Здравствуйте! Это AI.Voice. Вы интересовались тарифами на ИИ-звонки — "
             "коротко расскажу, что подойдёт под вашу задачу."
         ),
+        "text_en": (
+            "Hello! This is AI Voice. You asked about our AI calling plans — "
+            "let me briefly walk you through what fits your goals."
+        ),
     },
     {
         "id": "callback",
@@ -57,11 +75,16 @@ OPENING_PRESETS: list[dict[str, str]] = [
             "Добрый день! Алексей, AI.Voice. Вы оставляли заявку на прошлой неделе — "
             "удобно сейчас обсудить детали?"
         ),
+        "text_en": (
+            "Hi there! This is Chris from AI Voice. You left a request last week — "
+            "is now a good time to go over the details?"
+        ),
     },
     {
         "id": "inbound",
         "label": "Входящий / сервис",
         "text": "Здравствуйте! AI.Voice на связи. Слушаю вас — чем могу помочь?",
+        "text_en": "Hello! AI Voice here. I'm listening — how can I help?",
     },
     {
         "id": "followup",
@@ -69,6 +92,10 @@ OPENING_PRESETS: list[dict[str, str]] = [
         "text": (
             "Здравствуйте! Это AI.Voice. Мы показывали вам демо на прошлой встрече — "
             "подскажите, какие вопросы остались?"
+        ),
+        "text_en": (
+            "Hello! This is AI Voice. We showed you a demo at our last meeting — "
+            "what questions are still open?"
         ),
     },
 ]

@@ -12,9 +12,10 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+import httpx
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi.errors import RateLimitExceeded
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -312,20 +313,111 @@ async def robots():
     return PlainTextResponse("User-agent: *\nDisallow: /api/\n")
 
 
-def _download(filename: str, configured_url: str, label: str):
-    if configured_url:
-        return RedirectResponse(configured_url, status_code=307)
-    path = DOWNLOADS_DIR / filename
-    if path.is_file():
-        return FileResponse(path, filename=filename, media_type="application/octet-stream")
+RELEASE_TAG = settings.release_tag
+RELEASE_REPO = settings.release_repo
+
+
+def _release_candidates(filename: str, configured_url: str) -> list[str]:
+    """Upstream URLs for a release asset, tried in order (all proxied)."""
+    urls: list[str] = []
+    if configured_url.strip().lower().startswith(("http://", "https://")):
+        urls.append(configured_url.strip())
+    if RELEASE_REPO:
+        urls.append(
+            f"https://github.com/{RELEASE_REPO}/releases/download/{RELEASE_TAG}/{filename}"
+        )
+        urls.append(
+            f"https://github.com/{RELEASE_REPO}/releases/latest/download/{filename}"
+        )
+    return list(dict.fromkeys(urls))
+
+
+async def _stream_asset(
+    filename: str,
+    download_name: str,
+    configured_url: str = "",
+    *,
+    inline: bool = False,
+    media_type: str = "application/octet-stream",
+):
+    """Proxy a release asset through our own HTTPS domain.
+
+    The browser only ever talks to https://aivoice-api.onrender.com: no redirect
+    to github.com, the bytes are streamed through this endpoint and the response
+    carries ``Content-Disposition: attachment; filename="AI.Voice.exe"``.
+    """
+    upstream_error = ""
+    for url in _release_candidates(filename, configured_url):
+        client = httpx.AsyncClient(
+            follow_redirects=True,
+            timeout=httpx.Timeout(20.0, connect=10.0, read=600.0),
+        )
+        try:
+            request = client.build_request(
+                "GET",
+                url,
+                headers={
+                    "User-Agent": "AI.Voice-download-proxy/1.0",
+                    # Identity encoding keeps upstream Content-Length valid while
+                    # the bytes are re-streamed to the client.
+                    "Accept-Encoding": "identity",
+                    "Accept": "application/octet-stream, text/plain;q=0.9, */*;q=0.8",
+                },
+            )
+            upstream = await client.send(request, stream=True)
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            upstream_error = f"{type(exc).__name__} for {url}"
+            try:
+                await client.aclose()
+            except Exception:  # noqa: BLE001 - cleanup must never mask the failure
+                pass
+            continue
+        if upstream.status_code != status.HTTP_200_OK:
+            upstream_error = f"upstream {upstream.status_code} for {url}"
+            await upstream.aclose()
+            await client.aclose()
+            continue
+
+        async def body(upstream=upstream, client=client):
+            try:
+                async for chunk in upstream.aiter_bytes(64 * 1024):
+                    yield chunk
+            finally:
+                await upstream.aclose()
+                await client.aclose()
+
+        disposition = "inline" if inline else "attachment"
+        headers = {
+            "Content-Disposition": f'{disposition}; filename="{download_name}"',
+            "Cache-Control": "no-store, max-age=0",
+            "X-Content-Type-Options": "nosniff",
+            "X-AI-Voice-Download": download_name,
+            "X-AI-Voice-Served-By": "https://aivoice-api.onrender.com",
+        }
+        length = upstream.headers.get("content-length")
+        if length and length.isdigit():
+            headers["Content-Length"] = length
+        log.info("download %s proxied from %s", download_name, url)
+        return StreamingResponse(body(), media_type=media_type, headers=headers)
+
+    # Builds may also live on the server itself (local/dev fallback).
+    local = DOWNLOADS_DIR / filename
+    if local.is_file():
+        return FileResponse(
+            local,
+            filename=download_name,
+            media_type=media_type,
+            headers={"Cache-Control": "no-cache"},
+        )
+    log.warning("download %s unavailable: %s", download_name, upstream_error)
     return HTMLResponse(
         "<!doctype html><meta charset='utf-8'><title>AI.Voice — сборка</title>"
         "<body style='font-family:system-ui;background:#080a0f;color:#e8ebf5;padding:40px;line-height:1.6'>"
-        f"<h1>{label}</h1><p>Файл ещё не собран на этом сервере.</p>"
-        "<p>Инструкция: <code>d_voice_app/docs/DEPLOY_WINDOWS_ANDROID.md</code> "
-        "(Windows: <code>desktop_win/build_exe.cmd</code>; Android: GitHub Actions "
-        "<code>.github/workflows/build_apk.yml</code>).</p>"
-        "<p>Либо задайте <code>DOWNLOAD_WINDOWS_URL</code> / <code>DOWNLOAD_ANDROID_URL</code> в .env.</p>"
+        f"<h1>{download_name}</h1><p>Файл ещё не собран или релиз недоступен.</p>"
+        "<p>GitHub Actions: <code>.github/workflows/build-apps.yml</code> — job «Publish "
+        "latest release with SHA-256» кладёт <code>AI.Voice.exe</code>, "
+        "<code>AI.Voice.apk</code> и <code>SHA256SUMS.txt</code> в релиз "
+        f"<code>{RELEASE_TAG}</code>.</p>"
         "<p><a style='color:#8ea2ff' href='/'>← Вернуться в AI.Voice</a></p></body>",
         status_code=404,
     )
@@ -333,12 +425,28 @@ def _download(filename: str, configured_url: str, label: str):
 
 @app.get("/download/windows", include_in_schema=False)
 async def download_windows():
-    return _download("VoiceAI.exe", settings.download_windows_url, "AI.Voice для Windows")
+    return await _stream_asset(
+        "AI.Voice.exe", "AI.Voice.exe", settings.download_windows_url
+    )
 
 
 @app.get("/download/android", include_in_schema=False)
 async def download_android():
-    return _download("VoiceAI.apk", settings.download_android_url, "AI.Voice для Android")
+    return await _stream_asset(
+        "AI.Voice.apk", "AI.Voice.apk", settings.download_android_url
+    )
+
+
+@app.get("/download/sha256", include_in_schema=False)
+async def download_sha256():
+    """SHA-256 checksums of both builds, served from our own domain."""
+    return await _stream_asset(
+        "SHA256SUMS.txt",
+        "SHA256SUMS.txt",
+        "",
+        inline=True,
+        media_type="text/plain; charset=utf-8",
+    )
 
 
 if ASSETS_DIR.exists():

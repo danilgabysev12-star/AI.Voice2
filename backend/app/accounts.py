@@ -14,6 +14,7 @@ def public_user(row: aiosqlite.Row | dict) -> dict:
         "role": row["role"],
         "display_name": row["display_name"] or "",
         "created_at": row["created_at"],
+        "is_banned": bool(row["is_banned"]) if "is_banned" in row.keys() else False,
     }
 
 

@@ -25,6 +25,8 @@ from ..deps import get_current_user
 from ..ratelimit import limiter
 from ..schemas import ABUpdate, KnowledgeUpdate
 from ..services import model_router, plans, summaries
+from ..services import antifraud
+from ..security import client_ip
 
 log = logging.getLogger("aivoice.reports")
 router = APIRouter(prefix="/api/reports", tags=["reports"])
@@ -297,6 +299,13 @@ async def save_ab(
         "ab_script_a": payload.script_a or DEFAULT_SCRIPT_A,
         "ab_script_b": payload.script_b or DEFAULT_SCRIPT_B,
     }
+    await antifraud.guard(
+        db,
+        user,
+        (values["ab_script_a"], values["ab_script_b"]),
+        ip=client_ip(request),
+        action="reports.ab_script",
+    )
     for key, value in values.items():
         await execute(
             db,
@@ -474,6 +483,9 @@ async def save_knowledge(
     db: aiosqlite.Connection = Depends(get_db),
 ):
     value = payload.knowledge.strip()[:KNOWLEDGE_LIMIT]
+    await antifraud.guard(
+        db, user, (value,), ip=client_ip(request), action="reports.knowledge"
+    )
     await execute(
         db,
         "INSERT INTO settings(key, value) VALUES (?, ?) "

@@ -3,12 +3,16 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+import aiosqlite
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
 from ..config import settings
+from ..db import get_db
+from ..deps import get_optional_user
 from ..ratelimit import limiter
 from ..schemas import TtsRequest
-from ..services import tts
+from ..security import client_ip
+from ..services import antifraud, tts, translate
 
 log = logging.getLogger("voiceai.voice-tts")
 router = APIRouter(prefix="/api/voice", tags=["voice"])
@@ -18,6 +22,14 @@ PREVIEW_TEXT = (
     "Здравствуйте! Это AI.Voice — платформа голосовых продаж. "
     "Смотрите, я звоню вашим клиентам, отвечаю на вопросы — и закрываю сделки круглосуточно."
 )
+PREVIEW_TEXT_EN = (
+    "Hello! This is AI Voice, the platform for automated sales calls. "
+    "I call your customers, answer their questions and book appointments around the clock."
+)
+
+
+def _is_english(lang: str | None) -> bool:
+    return str(lang or "ru").lower().startswith("en")
 
 
 def _catalog_payload() -> dict:
@@ -98,10 +110,31 @@ async def _synthesize(text: str, voice: str | None, rate, pitch, lang: str = "ru
     return Response(content=audio, media_type=meta.get("mime", "audio/mpeg"), headers=headers)
 
 
+async def _guard_voice(request: Request, db, user: dict | None, text: str) -> None:
+    """Block (and ban an authenticated account for) fraudulent spoken text."""
+    await antifraud.guard(
+        db, user, (text,), ip=client_ip(request), action="voice.speak"
+    )
+
+
+async def _speakable(text: str, lang: str | None) -> str:
+    """EN edition never voices Russian: translate stray Cyrillic first."""
+    if _is_english(lang) and translate.has_cyrillic(text):
+        return await translate.to_english(text)
+    return text
+
+
 @router.post("/tts")
 @limiter.limit("120/minute;1200/hour")
-async def synthesize(request: Request, payload: TtsRequest):
-    return await _synthesize(payload.text, payload.voice, payload.rate, payload.pitch, payload.lang, payload.speed)
+async def synthesize(
+    request: Request,
+    payload: TtsRequest,
+    user: dict | None = Depends(get_optional_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    await _guard_voice(request, db, user, payload.text)
+    text = await _speakable(payload.text, payload.lang)
+    return await _synthesize(text, payload.voice, payload.rate, payload.pitch, payload.lang, payload.speed)
 
 
 @router.get("/preview/{voice_key}")
@@ -112,10 +145,20 @@ async def preview_voice(
     speed: float = Query(default=1.12, ge=1.0, le=1.45),
     lang: str = Query(default="ru", pattern=r"^(ru|en)$"),
     text: str | None = Query(default=None, max_length=tts.MAX_TEXT),
+    user: dict | None = Depends(get_optional_user),
+    db: aiosqlite.Connection = Depends(get_db),
 ):
     """Fresh preview for a voice card; optional custom text from the call opener."""
+    phrase = (text or "").strip()
+    if phrase:
+        await _guard_voice(request, db, user, phrase)
+    elif _is_english(lang):
+        phrase = PREVIEW_TEXT_EN
+    else:
+        phrase = PREVIEW_TEXT
+    phrase = await _speakable(phrase, lang)
     try:
-        audio, meta = await tts.preview_voice(voice_key, speed, lang, text=text)
+        audio, meta = await tts.preview_voice(voice_key, speed, lang, text=phrase)
     except tts.TtsInputError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except tts.TtsUnavailable as exc:
@@ -138,9 +181,16 @@ async def preview_voice(
 
 @compat_router.post("/tts")
 @limiter.limit("120/minute;1200/hour")
-async def synthesize_compat(request: Request, payload: TtsRequest):
+async def synthesize_compat(
+    request: Request,
+    payload: TtsRequest,
+    user: dict | None = Depends(get_optional_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
     """Stable public alias requested by the product API: POST /api/tts."""
-    return await _synthesize(payload.text, payload.voice, payload.rate, payload.pitch, payload.lang)
+    await _guard_voice(request, db, user, payload.text)
+    text = await _speakable(payload.text, payload.lang)
+    return await _synthesize(text, payload.voice, payload.rate, payload.pitch, payload.lang)
 
 
 @router.get("/preview")

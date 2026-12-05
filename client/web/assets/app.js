@@ -26,12 +26,69 @@
   const FALLBACK_BANKS = ['Сбербанк', 'Т-Банк', 'Альфа-Банк', 'ВТБ', 'Райффайзен', 'Другой банк'];
 
   const FALLBACK_OPENINGS = [
-    { id: 'sales_web', label: 'Продажа сайтов и ИИ', text: 'Добрый день! Это Евгений, студия веб-разработки и AI Voice. Увидел вашу компанию на картах — подскажите, вам сейчас актуальны новые заявки из интернета или новый современный сайт?' },
-    { id: 'sales_ai', label: 'ИИ-услуги для бизнеса', text: 'Добрый день! Это Евгений, студия веб-разработки и AI Voice. Увидел вашу компанию на картах — скажите, вам интересно, чтобы сайт и ИИ-ассистент сами принимали заявки и отвечали клиентам круглосуточно?' },
-    { id: 'cold', label: 'Холодный обзвон', text: 'Здравствуйте! Меня зовут Алексей, компания AI.Voice. Удобно две минуты? Я звоню по поводу автоматизации звонков вашим клиентам.' },
-    { id: 'warm', label: 'Тёплый лид', text: 'Здравствуйте! Это AI.Voice. Вы интересовались тарифами на ИИ-звонки — коротко расскажу, что подойдёт под вашу задачу.' },
-    { id: 'callback', label: 'Возврат клиента', text: 'Добрый день! Алексей, AI.Voice. Вы оставляли заявку — удобно сейчас обсудить детали?' }
+    {
+      id: 'sales_web',
+      label: 'Продажа сайтов и ИИ',
+      text: 'Добрый день! Это Евгений, студия веб-разработки и AI Voice. Увидел вашу компанию на картах — подскажите, вам сейчас актуальны новые заявки из интернета или новый современный сайт?',
+      text_en: 'Hi there! This is Chris from AI Voice Studio. I came across your business online — quick question, are you currently looking to bring in more leads with a modern website or AI voice assistant?'
+    },
+    {
+      id: 'sales_ai',
+      label: 'ИИ-услуги для бизнеса',
+      text: 'Добрый день! Это Евгений, студия веб-разработки и AI Voice. Увидел вашу компанию на картах — скажите, вам интересно, чтобы сайт и ИИ-ассистент сами принимали заявки и отвечали клиентам круглосуточно?',
+      text_en: 'Hi there! This is Chris from AI Voice Studio. I saw your company online — would you be interested in a website and an AI assistant that take requests and answer customers around the clock?'
+    },
+    {
+      id: 'cold',
+      label: 'Холодный обзвон',
+      text: 'Здравствуйте! Меня зовут Алексей, компания AI.Voice. Удобно две минуты? Я звоню по поводу автоматизации звонков вашим клиентам.',
+      text_en: "Hello! My name is Chris from AI Voice. Do you have two minutes? I'm calling about automating calls to your customers."
+    },
+    {
+      id: 'warm',
+      label: 'Тёплый лид',
+      text: 'Здравствуйте! Это AI.Voice. Вы интересовались тарифами на ИИ-звонки — коротко расскажу, что подойдёт под вашу задачу.',
+      text_en: 'Hello! This is AI Voice. You asked about our AI calling plans — let me briefly walk you through what fits your goals.'
+    },
+    {
+      id: 'callback',
+      label: 'Возврат клиента',
+      text: 'Добрый день! Алексей, AI.Voice. Вы оставляли заявку — удобно сейчас обсудить детали?',
+      text_en: 'Hi there! This is Chris from AI Voice. You left a request last week — is now a good time to go over the details?'
+    },
+    {
+      id: 'inbound',
+      label: 'Входящий / сервис',
+      text: 'Здравствуйте! AI.Voice на связи. Слушаю вас — чем могу помочь?',
+      text_en: "Hello! AI Voice here. I'm listening — how can I help?"
+    },
+    {
+      id: 'followup',
+      label: 'После презентации',
+      text: 'Здравствуйте! Это AI.Voice. Мы показывали вам демо на прошлой встрече — подскажите, какие вопросы остались?',
+      text_en: 'Hello! This is AI Voice. We showed you a demo at our last meeting — what questions are still open?'
+    }
   ];
+
+  /* Sentence-level RU <-> EN dictionary for a *custom* opening phrase. Preset
+     scripts are translated by their own text_en field; this keeps a hand-typed
+     script in sync with the RU/EN switch without a translation round-trip. */
+  const SCRIPT_I18N = {
+    'Здравствуйте!': 'Hello!',
+    'Добрый день!': 'Good afternoon!',
+    'Добрый вечер!': 'Good evening!',
+    'Доброе утро!': 'Good morning!',
+    'Это Евгений, студия веб-разработки и AI Voice.': 'This is Chris from AI Voice Studio.',
+    'Это Евгений из студии веб-разработки.': 'This is Chris from the web studio.',
+    'Увидел вашу компанию на картах — подскажите, вам сейчас актуальны новые заявки из интернета или новый современный сайт?': 'I came across your business online — quick question, are you currently looking to bring in more leads with a modern website?',
+    'Удобно говорить?': 'Is now a good time to talk?',
+    'Удобно две минуты?': 'Do you have two minutes?',
+    'Спасибо за ваше время.': 'Thanks for your time.',
+    'Хорошего дня!': 'Have a good day!'
+  };
+  const I18N_SCRIPT_EN = Object.assign({}, SCRIPT_I18N);
+  const I18N_SCRIPT_RU = Object.fromEntries(Object.entries(SCRIPT_I18N).map(([ru, en]) => [en, ru]));
+
 
   const state = {
     token: localStorage.getItem('dv_token') || '',
@@ -41,6 +98,7 @@
     meta: null,
     catalog: { services: FALLBACK_SERVICES, banks: FALLBACK_BANKS, sbp_phone: '+7 924 162-83-05', max_quantity: 25 },
     openings: FALLBACK_OPENINGS,
+    opening: localStorage.getItem('dv_opening') || 'sales_web',
     voices: [],
     voiceLibrary: [],
     deviceId: '',
@@ -264,7 +322,21 @@
     'Сохраняем…': 'Saving…',
     'Подождите…': 'Please wait…',
     'Личный кабинет и доступ': 'Account and access',
-    'Начать': 'Start'
+    'Начать': 'Start',
+    /* security / anti-fraud */
+    'Безопасность и антифрод': 'Security & anti-fraud',
+    'Запрещено использование платформы для спама, телефонного мошенничества, фишинга и звонков от имени банков/госорганов. При нарушении — мгновенная блокировка аккаунта.': 'Using the platform for spam, phone fraud, phishing, or calls impersonating banks or government agencies is prohibited. Violations lead to an immediate account ban.',
+    'Аккаунт заблокирован за нарушение правил безопасности': 'This account is blocked for violating the security policy',
+    'Причина: использование платформы для мошенничества запрещено.': 'Reason: using the platform for fraud is prohibited.',
+    'Использование платформы для спама, телефонного мошенничества, фишинга и звонков от имени банков/госорганов запрещено. Доступ ко всем защищённым разделам закрыт.': 'Using the platform for spam, phone fraud, phishing, or calls impersonating banks or government agencies is prohibited. Access to every protected section is closed.',
+    'Апелляция: поддержка AI.Voice · +7 924 162-83-05': 'Appeal: AI.Voice support · +7 924 162-83-05',
+    /* direct downloads from our own domain */
+    'Скачать для Windows (.exe)': 'Download for Windows (.exe)',
+    'Скачать для Android (.apk)': 'Download for Android (.apk)',
+    'Официальная сборка · HTTPS ·': 'Official build · HTTPS ·',
+    'Проверка SHA-256': 'SHA-256 verification',
+    'Журнал инцидентов · антифрод': 'Incident journal · anti-fraud',
+    'Пока нет инцидентов.': 'No incidents yet.'
   };
   /* Full RU->EN dictionary for every remaining screen string (loaded before app.js). */
   if (window.I18N_RU_EN) Object.assign(I18N, window.I18N_RU_EN);
@@ -377,6 +449,54 @@
     observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label'] });
   }
 
+  /* ---- opening script: full RU <-> EN synchronisation ---- */
+  function openingPreset(id) {
+    const list = state.openings || [];
+    return list.find((item) => item.id === id) || list[0] || null;
+  }
+
+  function openingText(preset, lang) {
+    if (!preset) return '';
+    if (lang === 'en') return preset.text_en || preset.text || '';
+    return preset.text || preset.text_en || '';
+  }
+
+  /* Translate a hand-typed script sentence by sentence (presets use text_en). */
+  function translateScript(text, lang) {
+    const source = String(text || '').trim();
+    if (!source) return source;
+    const map = lang === 'en' ? I18N_SCRIPT_EN : I18N_SCRIPT_RU;
+    const parts = source.match(/[^.!?]+[.!?]*\s*/g) || [source];
+    const out = parts.map((part) => {
+      const trimmed = part.trim();
+      if (!trimmed) return part;
+      const mapped = map[trimmed] || (lang === 'en' ? t(trimmed) : I18N.__en2ru[trimmed]);
+      return mapped && mapped !== trimmed ? mapped : part;
+    });
+    return out.join('').replace(/\s+/g, ' ').trim();
+  }
+
+  function syncOpeningLanguage() {
+    const field = $('#callOpening');
+    if (!field) return;
+    const current = field.value.trim();
+    const presetList = state.openings || [];
+    const matched = presetList.find(
+      (item) => current === (item.text || '') || current === (item.text_en || '')
+    );
+    if (matched) {
+      state.opening = matched.id;
+      try { localStorage.setItem('dv_opening', matched.id); } catch (_) { /* private mode */ }
+    }
+    const active = openingPreset(state.opening) || presetList[0];
+    if (!current || matched) {
+      field.value = openingText(active, state.lang);
+      return;
+    }
+    const translated = translateScript(current, state.lang);
+    if (translated && translated !== current) field.value = translated;
+  }
+
   function applyLang() {
     document.documentElement.lang = state.lang;
     document.title = state.lang === 'en'
@@ -384,16 +504,8 @@
       : 'AI.Voice — интеллектуальная платформа многопоточных ИИ-продаж';
     $$('.lang-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.lang === state.lang));
     localStorage.setItem('dv_lang', state.lang);
-    const openingEl = $('#callOpening');
-    if (openingEl) {
-      const presets = (state.openings || []).map((item) => item.text);
-      const current = openingEl.value.trim();
-      if (!current || presets.includes(current)) {
-        openingEl.value = state.lang === 'en'
-          ? "Hi! This is Alex from AI.Voice. Got two minutes? I'm calling about automating calls to your customers."
-          : (presets[0] || '');
-      }
-    }
+    // The opening phrase and every quick preset follow the interface language.
+    syncOpeningLanguage();
     applyI18n(document.body);
     renderVoiceOptions();
     renderOpeningPresets();
@@ -476,8 +588,13 @@
       }
       let detail = data.detail;
       if (Array.isArray(detail)) detail = detail.map((d) => d.msg || 'Некорректные данные').join('; ');
+      if (detail && typeof detail === 'object') {
+        if (detail.code === 'account_banned') showBanScreen(detail);
+        detail = detail.message || detail.ban_reason || `Ошибка ${response.status}`;
+      }
       const err = new Error(detail || `Ошибка ${response.status}`);
       err.status = response.status;
+      err.code = (data.detail && data.detail.code) || '';
       throw err;
     }
     return data;
@@ -528,6 +645,45 @@
     $('#ordersList').innerHTML = '<p class="muted small">Пока нет заказов.</p>';
     $('#admin').classList.add('hidden');
     state.adminLoaded = false;
+  }
+
+  /* ---------------- anti-fraud ban screen ---------------- */
+  function hideBanScreen() {
+    const el = $('#banScreen');
+    if (el) el.classList.add('hidden');
+    document.body.classList.remove('ban-active');
+  }
+
+  function showBanScreen(detail) {
+    const el = $('#banScreen');
+    if (!el) return;
+    const en = state.lang === 'en';
+    const reason = (detail && (en ? detail.message_en : detail.message)) || '';
+    const banReason = detail && detail.ban_reason ? String(detail.ban_reason) : '';
+    const title = $('#banTitle');
+    const reasonEl = $('#banReason');
+    const note = el.querySelector('.ban-note');
+    const contact = el.querySelector('.ban-contact');
+    const logout = $('#banLogout');
+    if (title) title.textContent = en
+      ? 'This account is blocked for violating the security policy'
+      : 'Аккаунт заблокирован за нарушение правил безопасности';
+    if (reasonEl) reasonEl.textContent = en
+      ? `Reason: ${banReason || reason || 'prohibited fraud activity'}`
+      : `Причина: ${banReason || reason || 'использование платформы для мошенничества'}`;
+    if (note) note.textContent = en
+      ? 'Using the platform for spam, phone fraud, phishing, or calls impersonating banks or government agencies is prohibited. Access to every protected section is closed.'
+      : 'Использование платформы для спама, телефонного мошенничества, фишинга и звонков от имени банков/госорганов запрещено. Доступ ко всем защищённым разделам закрыт.';
+    if (contact) contact.textContent = en
+      ? 'Appeal: AI.Voice support · +7 924 162-83-05'
+      : 'Апелляция: поддержка AI.Voice · +7 924 162-83-05';
+    if (logout) logout.textContent = en ? 'Sign out' : 'Выйти';
+    el.classList.remove('hidden');
+    document.body.classList.add('ban-active');
+    // Drop the dead token: every protected endpoint returns 403 for a banned user.
+    state.token = '';
+    state.user = null;
+    try { localStorage.removeItem('dv_token'); } catch (_) { /* private mode */ }
   }
 
   function storeSession(data) {
@@ -674,20 +830,24 @@
     if (!box) return;
     const labelsEn = { sales_web: 'Website & AI sales', sales_ai: 'AI services', cold: 'Cold outreach', warm: 'Warm lead', callback: 'Client callback', inbound: 'Inbound / support', followup: 'After presentation' };
     box.innerHTML = '';
-    state.openings.forEach((preset, index) => {
+    state.openings.forEach((preset) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.opening = preset.id;
       button.textContent = state.lang === 'en' ? (labelsEn[preset.id] || preset.label) : preset.label;
-      if (index === 0) button.classList.add('active');
+      if (preset.id === state.opening) button.classList.add('active');
       button.addEventListener('click', () => {
+        state.opening = preset.id;
+        try { localStorage.setItem('dv_opening', preset.id); } catch (_) { /* private mode */ }
         $$('#openingPresets button').forEach((b) => b.classList.toggle('active', b === button));
-        $('#callOpening').value = preset.text;
+        $('#callOpening').value = openingText(preset, state.lang);
       });
       box.appendChild(button);
     });
-    const first = state.openings[0];
-    if (first && !$('#callOpening').value) $('#callOpening').value = first.text;
+    if (!$('#callOpening').value) {
+      const active = openingPreset(state.opening) || state.openings[0];
+      $('#callOpening').value = openingText(active, state.lang);
+    }
   }
 
   function renderVoiceOptions() {
@@ -2853,15 +3013,17 @@
   async function loadAdmin() {
     if (!isAdmin()) return;
     try {
-      const [stats, orders, prompts, health, passwordStatus] = await Promise.all([
+      const [stats, orders, prompts, health, passwordStatus, audit] = await Promise.all([
         api('/api/admin/stats', { keepSession: true }),
         api('/api/admin/orders?status=submitted', { keepSession: true }),
         api('/api/admin/prompts', { keepSession: true }),
         api('/api/models/status', { keepSession: true }),
-        api('/api/admin/password/status', { keepSession: true })
+        api('/api/admin/password/status', { keepSession: true }),
+        api('/api/admin/audit', { keepSession: true })
       ]);
       renderAdminStats(stats);
       renderAdminOrders(orders.orders || []);
+      renderIncidentLog(audit.events || []);
       renderModelHealth(health);
       $('#supportPrompt').value = prompts.support_prompt || '';
       $('#callPrompt').value = prompts.call_prompt || '';
@@ -2935,6 +3097,37 @@
       add('вызовов', model.calls || 0);
       add('ошибок', model.failures || 0);
       row.append(top, metrics);
+      box.appendChild(row);
+    });
+  }
+
+  /* VIP admin incident journal: every auto-ban lands here (audit_log). */
+  function renderIncidentLog(events) {
+    const box = $('#adminIncidents');
+    if (!box) return;
+    box.innerHTML = '';
+    const items = events.filter((event) => /antifraud|ban/i.test(event.action || '')).slice(0, 12);
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted small';
+      empty.textContent = state.lang === 'en' ? 'No incidents yet.' : 'Пока нет инцидентов.';
+      box.appendChild(empty);
+      return;
+    }
+    items.forEach((event) => {
+      const row = document.createElement('div');
+      row.className = 'incident-item';
+      if (/antifraud/.test(event.action || '')) row.classList.add('danger');
+      const head = document.createElement('div');
+      head.className = 'incident-head';
+      const action = document.createElement('strong');
+      action.textContent = event.action || '—';
+      const when = document.createElement('span');
+      when.textContent = event.created_at ? new Date(event.created_at).toLocaleString(state.lang === 'en' ? 'en-US' : 'ru-RU') : '';
+      head.append(action, when);
+      const detail = document.createElement('p');
+      detail.textContent = `${event.detail || ''}${event.ip ? ` · IP ${event.ip}` : ''}`;
+      row.append(head, detail);
       box.appendChild(row);
     });
   }
@@ -3205,6 +3398,12 @@
     });
     $('#startDialBtn').addEventListener('click', startDial);
     $('#stopDialBtn').addEventListener('click', () => stopAllLines(false));
+    if ($('#banLogout')) $('#banLogout').addEventListener('click', () => {
+      hideBanScreen();
+      clearSession();
+      location.hash = '#home';
+      location.reload();
+    });
     $('#linesGrid').addEventListener('click', (event) => {
       const card = event.target.closest('.line-card');
       if (!card) return;
@@ -3273,9 +3472,20 @@
     observeReveals();
   }
 
+  /* Downloads always go through our own HTTPS API domain (also inside the
+     Capacitor/Windows shell, where the page origin is not the site). */
+  function bindDownloadLinks() {
+    const base = API.replace(/\/$/, '');
+    if (!base) return;
+    $$('.footer-downloads a[href^="/download/"]').forEach((link) => {
+      link.href = `${base}${link.getAttribute('href')}`;
+    });
+  }
+
   /* ---------------- boot ---------------- */
   async function boot() {
     bindEvents();
+    bindDownloadLinks();
     readVoiceControls();
     heroIntro();
     updateAuthUI();

@@ -13,6 +13,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ai-voice-apps-release
+  cancel-in-progress: true
+
 env:
   CLOUD_API: "https://aivoice-api.onrender.com"
 
@@ -133,3 +137,5 @@ jobs:
             release/AI.Voice.exe
             release/SHA256SUMS.txt
           fail_on_unmatched_files: true
+          overwrite_files: true
+          make_latest: true

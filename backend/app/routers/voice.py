@@ -46,6 +46,7 @@ from ..schemas import CallEndRequest, CallStartRequest, CallTagsUpdate, CallTurn
 from ..security import client_ip, redact_secrets, sanitize_text
 from ..services import call_sessions, plans, sip, summaries, web_search
 from ..services import model_router
+from ..services import antifraud, translate
 from ..services.polza import voice_fallback
 from ..services.tts import resolve_voice
 
@@ -98,6 +99,8 @@ def _system_prompt(base: str, knowledge: str, lang: str) -> str:
     if (lang or "ru").startswith("en"):
         rules = (
             "\n\nLANGUAGE: speak ONLY natural, plain English (US) like a normal person on a mobile call. "
+            "ENGLISH ONLY: never output a single Cyrillic character. If the caller, the opening line or the "
+            "knowledge base contains a Russian phrase, translate it inside your head and answer in natural English. "
             "Short sentences. No corporate jargon, no lists, no announcer tone.\n"
             "RHYTHM: dense native conversational pace, never use ellipses (\"...\") or long dramatic pauses.\n"
             "CONTRACTIONS: use natural spoken forms — \"I'm\", \"we've\", \"you're\", \"gonna\", \"let's\".\n"
@@ -260,6 +263,16 @@ async def start_call(
         opening = DEFAULT_OPENING
     greeting = opening
     phone = payload.to_number or ""
+
+    # Anti-fraud gate: scam scripts are blocked before a single line is dialled
+    # and the account is banned on the spot (also covers the trial test call).
+    await antifraud.guard(
+        db,
+        user,
+        (opening, await _knowledge(db, user["id"])),
+        ip=client_ip(request),
+        action="call.start",
+    )
 
     if payload.kind == "sip":
         if not sip.status()["configured"]:
@@ -425,6 +438,10 @@ async def call_turn(
 
         lang = payload.lang or row["lang"] or "ru"
         knowledge = await _knowledge(db, user["id"])
+        # The company knowledge base feeds every reply, so it is screened too.
+        await antifraud.guard(
+            db, user, (knowledge,), ip=client_ip(request), action="call.turn"
+        )
         system_prompt = _system_prompt(
             await get_setting(db, "call_prompt", CALL_SYSTEM_PROMPT), knowledge, lang
         )
@@ -470,6 +487,13 @@ async def call_turn(
             used_label = completion.model_label
             latency_ms = completion.latency_ms
         answer = redact_secrets(sanitize_text(answer, 1200))
+
+        # Fraudulent AI output bans the account; EN edition never speaks Russian.
+        await antifraud.guard(
+            db, user, (answer,), ip=client_ip(request), action="call.answer"
+        )
+        if str(lang).startswith("en") and translate.has_cyrillic(answer):
+            answer = await translate.to_english(answer)
 
         # Smart fallback: never invent details, hand the line to a human instead.
         fallback = _needs_fallback(payload.text, answer, knowledge)

@@ -214,6 +214,16 @@ class Settings:
     download_android_url: str = field(
         default_factory=lambda: os.getenv("DOWNLOAD_ANDROID_URL", "").strip()
     )
+    # GitHub Release that holds the signed AI.Voice builds. The API proxies these
+    # assets so the browser always downloads from our own HTTPS domain.
+    release_repo: str = field(
+        default_factory=lambda: os.getenv(
+            "RELEASE_REPO", "danilgabysev12-star/AI.Voice2"
+        ).strip()
+    )
+    release_tag: str = field(
+        default_factory=lambda: os.getenv("RELEASE_TAG", "latest").strip() or "latest"
+    )
     polza_api_key: str = field(default_factory=lambda: os.getenv("POLZA_API_KEY", "").strip())
     polza_base_url: str = field(
         default_factory=lambda: os.getenv("POLZA_BASE_URL", "https://polza.ai/api/v1").rstrip("/")

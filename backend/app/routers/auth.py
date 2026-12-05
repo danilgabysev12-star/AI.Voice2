@@ -29,6 +29,7 @@ from ..security import (
     verify_password,
 )
 from ..services import phone_verification as pv
+from ..services import antifraud
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -84,7 +85,17 @@ async def register_start(
 ):
     if payload.phone == settings.superadmin_phone:
         raise HTTPException(status.HTTP_409_CONFLICT, "Этот номер зарезервирован для AI.Voice")
-    if await fetchone(db, "SELECT id FROM users WHERE phone = ?", (payload.phone,)):
+    existing = await fetchone(
+        db, "SELECT id, is_banned FROM users WHERE phone = ?", (payload.phone,)
+    )
+    if existing:
+        if existing["is_banned"]:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                detail=antifraud.blocked_detail(
+                    reason="Аккаунт с этим номером заблокирован за нарушение правил безопасности"
+                ),
+            )
         raise HTTPException(status.HTTP_409_CONFLICT, "Аккаунт с этим номером уже существует")
     provider = pv.resolve_provider()
     if not provider:
@@ -293,6 +304,11 @@ async def login(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный номер или пароль")
     if not row["is_active"]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Аккаунт заблокирован")
+    if row["is_banned"]:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail=antifraud.blocked_detail(reason=str(row["ban_reason"] or "")),
+        )
 
     await audit(db, int(row["id"]), "auth.login", "", client_ip(request))
     data = _auth_payload(row)

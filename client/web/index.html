@@ -212,6 +212,14 @@
           </div>
         </div>
 
+        <div class="security-warning" id="dialSecurityWarning" role="note">
+          <span class="security-warning-icon" aria-hidden="true">⛔</span>
+          <div>
+            <strong>Безопасность и антифрод</strong>
+            <p>Запрещено использование платформы для спама, телефонного мошенничества, фишинга и звонков от имени банков/госорганов. При нарушении — мгновенная блокировка аккаунта.</p>
+          </div>
+        </div>
+
         <div class="console-actions">
           <button class="btn primary lg" type="button" id="startDialBtn">Начать обзвон</button>
           <button class="btn ghost lg" type="button" id="demoStressBtn">🚀 Демо-стресс-тест: запустить 5 линий сразу</button>
@@ -480,6 +488,8 @@
             <h3>Аудит и безопасность</h3>
             <p class="muted small">JWT + проверка роли в БД, bcrypt, CSP, rate-limit. Пароль VIP-аккаунта никогда не хранится в открытом виде в базе.</p>
             <p class="field-hint">Ключи Polza AI и Telegram-бота хранятся только в <code>.env</code> на сервере.</p>
+            <h4 class="incident-title">Журнал инцидентов · антифрод</h4>
+            <div class="incident-log" id="adminIncidents"><p class="muted small">Пока нет инцидентов.</p></div>
           </div>
         </div>
       </div>
@@ -607,10 +617,10 @@
         <button type="button" id="footerSupport">Поддержка</button>
       </div>
       <div class="footer-downloads">
-        <a class="download-link" href="https://github.com/danilgabysev12-star/AI.Voice2/releases/download/latest/AI.Voice.exe" rel="noopener noreferrer">Скачать для Windows (.exe)</a>
-        <a class="download-link" href="https://github.com/danilgabysev12-star/AI.Voice2/releases/download/latest/AI.Voice.apk" rel="noopener noreferrer">Скачать для Android (.apk)</a>
+        <a class="download-link" href="/download/windows" rel="noopener">Скачать для Windows (.exe)</a>
+        <a class="download-link" href="/download/android" rel="noopener">Скачать для Android (.apk)</a>
         <span class="download-note">
-          Официальная сборка · HTTPS · <a href="https://github.com/danilgabysev12-star/AI.Voice2/releases/download/latest/SHA256SUMS.txt" rel="noopener noreferrer">Проверка SHA-256</a>
+          Официальная сборка · HTTPS · <a href="/download/sha256" rel="noopener">Проверка SHA-256</a>
         </span>
       </div>
       <div class="footer-meta">
@@ -664,6 +674,13 @@
       <div class="auth-tabs" role="tablist" aria-label="Вход или регистрация">
         <button type="button" class="active" data-auth-tab="login" role="tab" aria-selected="true">Войти</button>
         <button type="button" data-auth-tab="register" role="tab" aria-selected="false">Регистрация</button>
+      </div>
+      <div class="security-warning compact" id="authSecurityWarning" role="note">
+        <span class="security-warning-icon" aria-hidden="true">⛔</span>
+        <div>
+          <strong>Безопасность и антифрод</strong>
+          <p>Запрещено использование платформы для спама, телефонного мошенничества, фишинга и звонков от имени банков/госорганов. При нарушении — мгновенная блокировка аккаунта.</p>
+        </div>
       </div>
       <form id="authForm" novalidate>
         <label for="authPhone">Номер телефона</label>
@@ -800,6 +817,18 @@
       <div class="password-reveal"><code id="revealedPassword">—</code></div>
       <p class="form-hint">Все прежние сессии завершены. Сохраните пароль и войдите заново.</p>
       <button class="btn primary w-full" type="button" id="revealLogin">Войти с новым паролем</button>
+    </div>
+  </div>
+
+  <div class="ban-screen hidden" id="banScreen" role="alertdialog" aria-modal="true" aria-labelledby="banTitle">
+    <div class="ban-card glass">
+      <div class="ban-icon" aria-hidden="true">⛔</div>
+      <span class="eyebrow">AI.Voice security</span>
+      <h2 id="banTitle">Аккаунт заблокирован за нарушение правил безопасности</h2>
+      <p id="banReason">Причина: использование платформы для мошенничества запрещено.</p>
+      <p class="ban-note">Использование платформы для спама, телефонного мошенничества, фишинга и звонков от имени банков/госорганов запрещено. Доступ ко всем защищённым разделам закрыт.</p>
+      <p class="ban-contact">Апелляция: поддержка AI.Voice · +7 924 162-83-05</p>
+      <button class="btn ghost w-full" type="button" id="banLogout">Выйти</button>
     </div>
   </div>
 
