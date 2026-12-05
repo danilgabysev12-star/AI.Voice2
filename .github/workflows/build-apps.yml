@@ -39,7 +39,9 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          # Capacitor 7 compiles its Android library with Java 21, so JDK 17
+          # fails with "invalid source release: 21".
+          java-version: "21"
 
       # ubuntu-latest already ships the Android SDK (ANDROID_HOME,
       # build-tools 35 and platform 35). Do not run
