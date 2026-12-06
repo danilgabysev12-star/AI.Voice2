@@ -260,7 +260,9 @@ CREATE TABLE IF NOT EXISTS vip_projects (
 );
 CREATE TABLE IF NOT EXISTS voice_profiles (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id        INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    lang           TEXT NOT NULL DEFAULT 'ru',
+    gender         TEXT NOT NULL DEFAULT 'male',
     style          TEXT NOT NULL DEFAULT 'live',
     reference_path TEXT NOT NULL DEFAULT '',
     reference_name TEXT NOT NULL DEFAULT '',
@@ -270,7 +272,8 @@ CREATE TABLE IF NOT EXISTS voice_profiles (
     speed          REAL NOT NULL DEFAULT 1.0,
     instructions   TEXT NOT NULL DEFAULT '',
     clone_voice_id TEXT NOT NULL DEFAULT '',
-    updated_at     TEXT NOT NULL DEFAULT ''
+    updated_at     TEXT NOT NULL DEFAULT '',
+    UNIQUE(user_id, lang, gender)
 );
 CREATE INDEX IF NOT EXISTS idx_calls_user ON calls(user_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, created_at DESC);
@@ -424,7 +427,9 @@ CREATE TABLE IF NOT EXISTS vip_projects (
 );
 CREATE TABLE IF NOT EXISTS voice_profiles (
     id             BIGSERIAL PRIMARY KEY,
-    user_id        BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    user_id        BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    lang           TEXT NOT NULL DEFAULT 'ru',
+    gender         TEXT NOT NULL DEFAULT 'male',
     style          TEXT NOT NULL DEFAULT 'live',
     reference_path TEXT NOT NULL DEFAULT '',
     reference_name TEXT NOT NULL DEFAULT '',
@@ -434,7 +439,8 @@ CREATE TABLE IF NOT EXISTS voice_profiles (
     speed          REAL NOT NULL DEFAULT 1.0,
     instructions   TEXT NOT NULL DEFAULT '',
     clone_voice_id TEXT NOT NULL DEFAULT '',
-    updated_at     TEXT NOT NULL DEFAULT ''
+    updated_at     TEXT NOT NULL DEFAULT '',
+    UNIQUE(user_id, lang, gender)
 );
 CREATE INDEX IF NOT EXISTS idx_calls_user ON calls(user_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, created_at DESC);
@@ -505,8 +511,59 @@ async def _init_sqlite() -> None:
             await cursor.close()
             if column not in columns:
                 await raw.execute(ddl)
+        await _migrate_voice_profiles_sqlite(raw)
         await _seed_prompts(raw)
         await raw.commit()
+
+
+async def _migrate_voice_profiles_sqlite(raw) -> None:
+    """Rebuild ``voice_profiles`` from one row per user to four (lang, gender)
+    slots, preserving any previously uploaded reference.
+
+    The old schema had ``user_id INTEGER NOT NULL UNIQUE``, which allowed a
+    single clone per account. SQLite cannot drop a UNIQUE constraint in place,
+    so the table is recreated with ``UNIQUE(user_id, lang, gender)`` and the
+    existing rows are carried over as the ``(ru, male)`` slot.
+    """
+    cursor = await raw.execute("PRAGMA table_info(voice_profiles)")
+    columns = {row["name"] for row in await cursor.fetchall()}
+    await cursor.close()
+    if "lang" in columns and "gender" in columns:
+        return  # already migrated
+    await raw.execute("ALTER TABLE voice_profiles RENAME TO voice_profiles_old")
+    await raw.execute(
+        """
+        CREATE TABLE voice_profiles (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            lang           TEXT NOT NULL DEFAULT 'ru',
+            gender         TEXT NOT NULL DEFAULT 'male',
+            style          TEXT NOT NULL DEFAULT 'live',
+            reference_path TEXT NOT NULL DEFAULT '',
+            reference_name TEXT NOT NULL DEFAULT '',
+            analysis_json  TEXT NOT NULL DEFAULT '',
+            rate           TEXT NOT NULL DEFAULT '',
+            pitch          TEXT NOT NULL DEFAULT '',
+            speed          REAL NOT NULL DEFAULT 1.0,
+            instructions   TEXT NOT NULL DEFAULT '',
+            clone_voice_id TEXT NOT NULL DEFAULT '',
+            updated_at     TEXT NOT NULL DEFAULT '',
+            UNIQUE(user_id, lang, gender)
+        )
+        """
+    )
+    await raw.execute(
+        """
+        INSERT INTO voice_profiles(
+            user_id, lang, gender, style, reference_path, reference_name,
+            analysis_json, rate, pitch, speed, instructions, clone_voice_id, updated_at
+        )
+        SELECT user_id, 'ru', 'male', style, reference_path, reference_name,
+            analysis_json, rate, pitch, speed, instructions, clone_voice_id, updated_at
+        FROM voice_profiles_old
+        """
+    )
+    await raw.execute("DROP TABLE voice_profiles_old")
 
 
 async def _init_postgres() -> None:
@@ -536,6 +593,23 @@ async def _init_postgres() -> None:
         await raw.execute("ALTER TABLE calls ADD COLUMN IF NOT EXISTS lang TEXT NOT NULL DEFAULT 'ru'")
         await raw.execute("ALTER TABLE calls ADD COLUMN IF NOT EXISTS needs_human INTEGER NOT NULL DEFAULT 0")
         await raw.execute("ALTER TABLE calls ADD COLUMN IF NOT EXISTS is_demo INTEGER NOT NULL DEFAULT 0")
+        # voice_profiles: one row per (lang, gender) slot instead of one per user.
+        await raw.execute("ALTER TABLE voice_profiles ADD COLUMN IF NOT EXISTS lang TEXT NOT NULL DEFAULT 'ru'")
+        await raw.execute("ALTER TABLE voice_profiles ADD COLUMN IF NOT EXISTS gender TEXT NOT NULL DEFAULT 'male'")
+        await raw.execute("ALTER TABLE voice_profiles DROP CONSTRAINT IF EXISTS voice_profiles_user_id_key")
+        await raw.execute(
+            """
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint WHERE conname = 'voice_profiles_lang_gender_key'
+                ) THEN
+                    ALTER TABLE voice_profiles
+                        ADD CONSTRAINT voice_profiles_lang_gender_key UNIQUE(user_id, lang, gender);
+                END IF;
+            END $$;
+            """
+        )
         row = await raw.fetchrow("SELECT value FROM settings WHERE key = 'catalog_version'")
         if row is None or row["value"] != CATALOG_VERSION:
             await raw.execute(

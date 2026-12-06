@@ -20,9 +20,9 @@ SUPPORT_PHONE = "+7 924 162-83-05"
 # the client on a free demo-site link in WhatsApp/Telegram on its own, so a human
 # operator never has to take over the call by voice.
 MANAGER_OPENING_MALE = (
-    "Алло, здравствуйте! Меня Алексей зовут — я из веб-студии. "
-    "Посмотрел вашу компанию на картах... у вас отличные отзывы, но пока нет "
-    "сайта! Мы уже собрали бесплатный пример под вашу сферу — давайте "
+    "Алло, здравствуйте! Меня Алексей зовут, я из веб-студии. "
+    "Посмотрел вашу компанию на картах, у вас отличные отзывы, но пока нет "
+    "сайта. Мы уже собрали бесплатный пример под вашу сферу, давайте "
     "скину ссылку в Вотсап, посмотрите без обязательств?"
 )
 MANAGER_OPENING_FEMALE = (
@@ -38,10 +38,10 @@ OPENING_PRESETS: list[dict[str, str]] = [
         "label": "Менеджер Алексей · демо-сайт",
         "text": MANAGER_OPENING_MALE,
         "text_en": (
-            "Hello! My name is Alex, I'm a manager at a web studio. We looked up your "
-            "company on the maps — great reviews, but no modern website yet. We've already "
-            "built a free demo site for your niche — can I send you the link on WhatsApp "
-            "so you can take a look, no strings attached?"
+            "Hello! My name is Alex, I'm calling from a web studio. "
+            "I checked out your business online — you have great reviews, though you "
+            "don't have a modern website yet. We already built a free preview for your "
+            "niche, can I send the link over so you can take a quick look?"
         ),
     },
     {

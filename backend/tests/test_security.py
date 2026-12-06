@@ -557,7 +557,7 @@ def test_ru_speech_normalizer_speaks_plain_russian():
         assert forbidden not in spoken
     # A duplicated answer is spoken once.
     assert tts.normalize_ru_speech("Здравствуйте! Здравствуйте! Это тест.") == "Здравствуйте! Это тест"
-    assert tts.RU_RATE == "+4%"
+    assert tts.RU_RATE == "+5%"
     assert tts.RU_MALE_VOICE == "ru-RU-DmitryNeural"
     assert tts.RU_FEMALE_VOICE == "ru-RU-SvetlanaNeural"
 

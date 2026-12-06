@@ -240,7 +240,8 @@
       style: lsGet('dv_speaker_style', 'live'),
       autoBreath: lsGet('dv_auto_breath', '1') !== '0',
       profile: null,
-      catalog: []
+      catalog: [],
+      slots: []
     },
     dial: {
       lines: [],
@@ -1417,6 +1418,12 @@
 
   /* ---------------- live speaker direction ---------------- */
   const SPEAKER_STYLES = ['live', 'manager', 'clone'];
+  const SPEAKER_SLOTS = [
+    { lang: 'ru', gender: 'male', flag: '🇷🇺', label: 'Русский — Мужской диктор' },
+    { lang: 'ru', gender: 'female', flag: '🇷🇺', label: 'Русский — Женский диктор' },
+    { lang: 'en', gender: 'male', flag: '🇺🇸', label: 'Английский — Мужской диктор' },
+    { lang: 'en', gender: 'female', flag: '🇺🇸', label: 'Английский — Женский диктор' }
+  ];
 
   function speakerStyleKey() {
     return SPEAKER_STYLES.includes(state.speaker.style) ? state.speaker.style : 'live';
@@ -1427,6 +1434,82 @@
     return box ? Boolean(box.checked) : Boolean(state.speaker.autoBreath);
   }
 
+  function slotProfile(lang, gender) {
+    const slot = (state.speaker.slots || []).find((s) => s.lang === lang && s.gender === gender);
+    return (slot && slot.profile) || null;
+  }
+
+  function buildSlotNode(slot) {
+    const profile = slotProfile(slot.lang, slot.gender);
+    const loaded = Boolean(profile && profile.has_reference);
+    const root = document.createElement('div');
+    root.className = 'clone-slot' + (loaded ? ' is-loaded' : '');
+    root.dataset.lang = slot.lang;
+    root.dataset.gender = slot.gender;
+
+    const head = document.createElement('div');
+    head.className = 'clone-slot-head';
+    const title = document.createElement('strong');
+    title.textContent = `${slot.flag} ${slot.label}`;
+    const status = document.createElement('span');
+    status.className = 'clone-slot-status' + (loaded ? ' is-loaded' : '');
+    status.textContent = loaded ? 'Образец загружен' : 'Не загружен';
+    head.appendChild(title);
+    head.appendChild(status);
+
+    const actions = document.createElement('div');
+    actions.className = 'clone-slot-actions';
+
+    const fileId = `voiceSampleFile_${slot.lang}_${slot.gender}`;
+    const label = document.createElement('label');
+    label.className = 'btn ghost sm file-btn';
+    label.setAttribute('for', fileId);
+    label.textContent = '⬆ Загрузить образец';
+    const input = document.createElement('input');
+    input.id = fileId;
+    input.type = 'file';
+    input.accept = '.mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg';
+    input.className = 'hidden';
+    input.addEventListener('change', (event) => {
+      const file = event.target.files && event.target.files[0];
+      if (file) uploadVoiceSample(file, slot.lang, slot.gender);
+      event.target.value = '';
+    });
+
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'btn ghost sm';
+    playBtn.textContent = '▶ Послушать';
+    playBtn.disabled = !loaded;
+    playBtn.addEventListener('click', () => playVoiceReference(slot.lang, slot.gender));
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn ghost sm';
+    delBtn.textContent = 'Удалить';
+    delBtn.disabled = !loaded;
+    delBtn.addEventListener('click', () => deleteVoiceReference(slot.lang, slot.gender));
+
+    actions.appendChild(label);
+    actions.appendChild(input);
+    actions.appendChild(playBtn);
+    actions.appendChild(delBtn);
+
+    const note = document.createElement('p');
+    note.className = 'field-hint';
+    const analysis = (profile && profile.analysis) || {};
+    if (loaded && analysis.tempo_wpm) {
+      note.textContent = `Образец «${profile.reference_name || 'диктор'}»: темп ≈${analysis.tempo_wpm} слов/мин, тон ≈${analysis.pitch_hz} Гц. ${profile.clone_voice_id ? 'Голос клонирован в ElevenLabs.' : ''}`.trim();
+    } else {
+      note.textContent = 'Фрагмент 5–30 секунд (.mp3 / .wav / .ogg): сервер измерит темп и высоту тона и подстроит диктора.';
+    }
+
+    root.appendChild(head);
+    root.appendChild(actions);
+    root.appendChild(note);
+    return root;
+  }
+
   function renderSpeakerStyles() {
     const active = speakerStyleKey();
     $$('#stylePresets .style-btn').forEach((button) => {
@@ -1435,19 +1518,11 @@
       button.setAttribute('aria-pressed', String(on));
     });
     const cloneBox = $('#cloneUpload');
-    if (cloneBox) cloneBox.classList.toggle('hidden', active !== 'clone');
-    const profile = state.speaker.profile || {};
-    const hasReference = Boolean(profile.has_reference);
-    if ($('#referencePlayBtn')) $('#referencePlayBtn').classList.toggle('hidden', !hasReference);
-    if ($('#referenceDeleteBtn')) $('#referenceDeleteBtn').classList.toggle('hidden', !hasReference);
-    const note = $('#voiceSampleNote');
-    if (note) {
-      const analysis = profile.analysis || {};
-      if (hasReference && analysis.tempo_wpm) {
-        note.textContent = `Образец «${profile.reference_name || 'диктор'}»: темп ≈${analysis.tempo_wpm} слов/мин, тон ≈${analysis.pitch_hz} Гц. Применено: темп ${profile.rate || '—'}, тон ${profile.pitch || '—'}. ${profile.clone_voice_id ? 'Голос клонирован в ElevenLabs.' : ''}`.trim();
-      } else {
-        note.textContent = 'Короткий фрагмент 5–30 секунд: сервер измерит темп и высоту тона и подстроит диктора. Нейросети на сервере не используются.';
-      }
+    if (!cloneBox) return;
+    cloneBox.classList.toggle('hidden', active !== 'clone');
+    cloneBox.innerHTML = '';
+    if (active === 'clone') {
+      SPEAKER_SLOTS.forEach((slot) => cloneBox.appendChild(buildSlotNode(slot)));
     }
   }
 
@@ -1455,12 +1530,10 @@
     try {
       const data = await api('/api/voice/speaker-styles');
       if (Array.isArray(data.styles) && data.styles.length) state.speaker.catalog = data.styles;
-      if (data.profile) {
-        state.speaker.profile = data.profile;
-        if (SPEAKER_STYLES.includes(data.profile.style)) {
-          state.speaker.style = data.profile.style;
-          lsSet('dv_speaker_style', state.speaker.style);
-        }
+      if (Array.isArray(data.slots)) state.speaker.slots = data.slots;
+      if (data.style && SPEAKER_STYLES.includes(data.style)) {
+        state.speaker.style = data.style;
+        lsSet('dv_speaker_style', state.speaker.style);
       }
     } catch (_) {
       // Offline / cold start: the local presets still work.
@@ -1473,10 +1546,6 @@
     state.speaker.style = key;
     lsSet('dv_speaker_style', key);
     renderSpeakerStyles();
-    if (key === 'clone' && !(state.speaker.profile && state.speaker.profile.has_reference)) {
-      const note = $('#voiceSampleNote');
-      if (note) note.textContent = 'Загрузите образец диктора (.mp3 / .wav), чтобы включить клонированную подачу. Пока используется нейтральная живая манера.';
-    }
     if (!state.token) return;
     try {
       await api('/api/voice/speaker-style', { method: 'POST', body: { style: key, lang: state.lang }, keepSession: true });
@@ -1497,7 +1566,7 @@
     if (button) { button.disabled = true; button.classList.add('is-busy'); }
     if (note) {
       note.className = 'field-hint';
-      note.textContent = state.lang === 'en' ? 'Directing pauses and stress…' : 'Расставляю дыхание и ударения…';
+      note.textContent = state.lang === 'en' ? 'Directing pauses and tone…' : 'Расставляю живые паузы и интонацию…';
     }
     try {
       const data = await api('/api/voice/humanize-text', {
@@ -1516,8 +1585,7 @@
       if (note) {
         note.className = 'field-hint is-ok';
         const bits = [];
-        if (data.breaths) bits.push(`${data.breaths} ${state.lang === 'en' ? 'breaths' : 'пауз'}`);
-        if (Array.isArray(data.stress) && data.stress.length) bits.push(`${data.stress.length} ${state.lang === 'en' ? 'stress marks' : 'ударений'}`);
+        if (data.breaths) bits.push(`${data.breaths} ${state.lang === 'en' ? 'beats' : 'пауз'}`);
         if (Array.isArray(data.wording) && data.wording.length) bits.push(`${data.wording.length} ${state.lang === 'en' ? 'live phrases' : 'живых связок'}`);
         note.textContent = `${data.engine === 'llm' ? (state.lang === 'en' ? 'LLM' : 'LLM-режиссёр') : (state.lang === 'en' ? 'Rules' : 'Правила')}: ${bits.join(' · ') || (state.lang === 'en' ? 'script updated' : 'текст обновлён')}. ${state.lang === 'en' ? 'Edit it before voicing.' : 'Проверьте и отредактируйте перед озвучкой.'}`;
       }
@@ -1533,17 +1601,10 @@
     }
   }
 
-  /* Instant, fully client-side "live intonation" pass: breathing pauses,
-     em-dashes, exclamations and stress marks for a lively phone read. No
-     network and no LLM, so gpt-4o-mini-tts immediately acts the script out. */
-  const LIVEN_STRESS = {
-    'звонит': 'звонИт', 'звонят': 'звонЯт', 'позвонит': 'позвонИт', 'позвоним': 'позвонИм',
-    'созвонимся': 'созвонИмся', 'договор': 'договОр', 'договоры': 'договОры',
-    'стоимость': 'стОимость', 'каталог': 'каталОг', 'красивее': 'красИвее',
-    'жалюзи': 'жалюзИ', 'эксперт': 'экспЕрт', 'эксперты': 'экспЕрты',
-    'прибыль': 'прИбыль', 'положить': 'положИть', 'начать': 'начАть'
-  };
-
+  /* Instant, fully client-side "live intonation" pass: short comma/dash beats,
+     em-dashes and exclamations for a lively phone read. No network and no LLM,
+     and no stress marks or long "..." pauses, so gpt-4o-mini-tts acts the
+     script out without over-emphasis. */
   function livenIntonation() {
     const field = $('#callOpening');
     if (!field) return;
@@ -1562,56 +1623,51 @@
 
   function livenRu(text) {
     let t = String(text || '');
-    // Stress marks: uppercase the stressed vowel in common mispronounced words.
-    for (const [wrong, right] of Object.entries(LIVEN_STRESS)) {
-      const re = new RegExp(`(?<![А-Яа-яЁёA-Za-z])${wrong}(?![А-Яа-яЁёA-Za-z])`, 'gi');
-      t = t.replace(re, (match) => {
-        if (match.length > 1 && match === match.toUpperCase()) return right.toUpperCase();
-        if (match[0] === match[0].toUpperCase()) return right[0].toUpperCase() + right.slice(1);
-        return right;
-      });
-    }
-    // Breathing pause right after the greeting when the sentence keeps going.
-    t = t.replace(/([Зз]дравствуйте|[Дд]обрый [дд]ень|[Дд]обрый [вв]ечер|[Дд]оброе [уу]тро|[Аа]лло)!(?!\s*$)/g, '$1!...');
-    // Em-dash before a call-to-action / offer for a dramatic beat.
+    // Long ellipses collapse to a short comma beat (never a long dead-air pause).
+    t = t.replace(/\.{2,}|…+/g, ', ');
+    // Em-dash before a call-to-action / offer for a natural beat.
     t = t.replace(/(?<!—)\s+(давайте|посмотрите|скину|отправим|пришлём|расскажу|подскажу|предложу|сделаем)\b/gi, ' — $1');
     // Enthusiastic reveals turn into exclamations.
     t = t.replace(/(отличные отзывы|нет сайта|бесплатный пример|бесплатный макет|выгодно|бесплатно)([.!?]?)/gi, '$1!');
     // Tidy accidental duplicates and spacing.
-    t = t.replace(/\.\.\.\.+/g, '...').replace(/([!?])\.\.\./g, '$1...').replace(/\s+/g, ' ').trim();
+    t = t.replace(/\s*,\s*,+/g, ', ').replace(/\s+/g, ' ').trim();
     return t;
   }
 
   function livenEn(text) {
     let t = String(text || '');
-    t = t.replace(/([Hh]ello|[Hh]i|[Gg]ood (morning|afternoon|evening))!(?!\s*$)/g, '$1...');
+    t = t.replace(/\.{2,}|…+/g, ', ');
     t = t.replace(/(?<!—)\s+(can I|let me|I'd|I will|shall we|would you|take a look)\b/gi, ' — $1');
     t = t.replace(/(great reviews|no website|free demo|free sample)([.!?]?)/gi, '$1!');
-    t = t.replace(/\.\.\.\.+/g, '...').replace(/([!?])\.\.\./g, '$1...').replace(/\s+/g, ' ').trim();
+    t = t.replace(/\s*,\s*,+/g, ', ').replace(/\s+/g, ' ').trim();
     return t;
   }
 
-  async function uploadVoiceSample(file) {
-    const note = $('#voiceSampleNote');
+  function slotLabel(lang, gender) {
+    const slot = SPEAKER_SLOTS.find((s) => s.lang === lang && s.gender === gender);
+    return slot ? `${slot.flag} ${slot.label}` : `${lang}/${gender}`;
+  }
+
+  async function uploadVoiceSample(file, lang, gender) {
     if (!file) return;
     if (!state.token) {
       toast('Войдите, чтобы сохранить образец диктора в профиль', true);
       openAuth('register');
       return;
     }
-    if (!/\.(mp3|wav)$/i.test(file.name)) {
-      toast('Нужен файл .mp3 или .wav', true);
+    if (!/\.(mp3|wav|ogg)$/i.test(file.name)) {
+      toast('Нужен файл .mp3, .wav или .ogg', true);
       return;
     }
     if (file.size > 8 * 1024 * 1024) {
       toast('Образец больше 8 МБ — загрузите короткий фрагмент', true);
       return;
     }
-    if (note) note.textContent = 'Загружаю и анализирую образец…';
     const form = new FormData();
     form.append('file', file);
     form.append('style', 'clone');
-    form.append('lang', state.lang);
+    form.append('lang', lang);
+    form.append('gender', gender);
     const headers = { 'X-Device-Id': state.deviceId };
     if (state.token) headers.Authorization = `Bearer ${state.token}`;
     try {
@@ -1624,22 +1680,23 @@
         const detail = typeof data.detail === 'string' ? data.detail : `HTTP ${response.status}`;
         throw new Error(detail);
       }
-      state.speaker.profile = data.profile || null;
+      // Update the matching slot in place.
+      const idx = (state.speaker.slots || []).findIndex((s) => s.lang === lang && s.gender === gender);
+      if (idx >= 0) state.speaker.slots[idx].profile = data.profile || null;
       state.speaker.style = 'clone';
       lsSet('dv_speaker_style', 'clone');
       renderSpeakerStyles();
-      if (note) note.textContent = data.message || 'Образец принят. Диктор подстроен под манеру.';
       toast(data.elevenlabs && data.elevenlabs.cloned ? 'Образец принят, голос клонирован' : 'Образец принят, диктор подстроен');
     } catch (err) {
-      if (note) note.textContent = `Не удалось загрузить образец: ${err && err.message ? err.message : '—'}`;
-      toast('Загрузка образца не удалась', true);
+      toast(`Загрузка образца не удалась: ${err && err.message ? err.message : '—'}`, true);
     }
   }
 
-  async function playVoiceReference() {
+  async function playVoiceReference(lang, gender) {
     if (!state.token) { openAuth('login'); return; }
     try {
-      const response = await fetch(`${API}/api/voice/reference/audio`, {
+      const query = `?lang=${encodeURIComponent(lang)}&gender=${encodeURIComponent(gender)}`;
+      const response = await fetch(`${API}/api/voice/reference/audio${query}`, {
         headers: { Authorization: `Bearer ${state.token}`, 'X-Device-Id': state.deviceId },
         cache: 'no-store'
       });
@@ -1655,20 +1712,19 @@
     }
   }
 
-  async function deleteVoiceReference() {
+  async function deleteVoiceReference(lang, gender) {
     if (!state.token) return;
     try {
-      const response = await fetch(`${API}/api/voice/reference`, {
+      const query = `?lang=${encodeURIComponent(lang)}&gender=${encodeURIComponent(gender)}`;
+      const response = await fetch(`${API}/api/voice/reference${query}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${state.token}`, 'X-Device-Id': state.deviceId },
         cache: 'no-store'
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      state.speaker.profile = null;
-      state.speaker.style = 'live';
-      lsSet('dv_speaker_style', 'live');
+      const idx = (state.speaker.slots || []).findIndex((s) => s.lang === lang && s.gender === gender);
+      if (idx >= 0) state.speaker.slots[idx].profile = null;
       renderSpeakerStyles();
-      if ($('#voiceSampleNote')) $('#voiceSampleNote').textContent = 'Образец удалён. Диктор вернулся к живому разговорному пресету.';
       toast('Образец удалён');
     } catch (_) {
       toast('Не удалось удалить образец', true);
@@ -4689,15 +4745,6 @@
     $$('#stylePresets .style-btn').forEach((button) => {
       button.addEventListener('click', () => setSpeakerStyle(button.dataset.style));
     });
-    if ($('#voiceSampleFile')) {
-      $('#voiceSampleFile').addEventListener('change', (event) => {
-        const file = event.target.files && event.target.files[0];
-        if (file) uploadVoiceSample(file);
-        event.target.value = '';
-      });
-    }
-    if ($('#referencePlayBtn')) $('#referencePlayBtn').addEventListener('click', playVoiceReference);
-    if ($('#referenceDeleteBtn')) $('#referenceDeleteBtn').addEventListener('click', deleteVoiceReference);
 
     $('#numbersFile').addEventListener('change', async (event) => {
       const file = event.target.files && event.target.files[0];

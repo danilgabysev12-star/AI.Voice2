@@ -23,7 +23,7 @@ from fastapi import (
 from fastapi.responses import FileResponse
 
 from ..config import settings
-from ..db import execute, fetchone, get_db, utcnow
+from ..db import execute, fetchall, fetchone, get_db, get_setting, utcnow
 from ..deps import get_current_user, get_optional_user
 from ..ratelimit import limiter
 from ..schemas import HumanizeRequest, SpeakerStyleRequest, TtsRequest
@@ -42,6 +42,16 @@ PREVIEW_TEXT_EN = (
     "Hello! This is AI Voice, the platform for automated sales calls. "
     "I call your customers, answer their questions and book appointments around the clock."
 )
+
+# The four speaker slots, keyed by (lang, gender). Each stores its own reference
+# sample + measured profile + optional ElevenLabs Instant Voice Clone.
+SLOT_DEFS: tuple[tuple[str, str, str], ...] = (
+    ("ru", "male", "🇷🇺 Русский — Мужской диктор"),
+    ("ru", "female", "🇷🇺 Русский — Женский диктор"),
+    ("en", "male", "🇺🇸 Английский — Мужской диктор"),
+    ("en", "female", "🇺🇸 Английский — Женский диктор"),
+)
+SLOT_LABEL = {(lang, gender): label for lang, gender, label in SLOT_DEFS}
 
 
 def _is_english(lang: str | None) -> bool:
@@ -65,6 +75,7 @@ def _catalog_payload() -> dict:
         "polza_tts_ready": catalog.get("polza_tts_ready", False),
         "polza_tts_model": catalog.get("polza_tts_model", ""),
         "polza_tts_voices": catalog.get("polza_tts_voices", {}),
+        "polza_tts_voices_en": catalog.get("polza_tts_voices_en", {}),
         "elevenlabs_ready": catalog.get("elevenlabs_ready", False),
         "elevenlabs_model": catalog.get("elevenlabs_model", ""),
         "elevenlabs_settings": catalog.get("elevenlabs_settings", {}),
@@ -203,18 +214,37 @@ async def _guard_voice(request: Request, db, user: dict | None, text: str) -> No
     )
 
 
-async def _load_profile_row(db, user: dict | None) -> dict | None:
-    """The persisted speaker profile of the signed-in operator, if any."""
+async def _load_profile_row(db, user: dict | None, lang: str = "ru", gender: str = "male") -> dict | None:
+    """The persisted speaker profile for one (lang, gender) slot, if any."""
     if not user:
         return None
     row = await fetchone(
-        db, "SELECT * FROM voice_profiles WHERE user_id = ?", (user["id"],)
+        db,
+        "SELECT * FROM voice_profiles WHERE user_id = ? AND lang = ? AND gender = ?",
+        (user["id"], lang, gender),
     )
     return dict(row) if row else None
 
 
-async def _load_profile(db, user: dict | None) -> dict | None:
-    return speaker.profile_for_synthesis(await _load_profile_row(db, user))
+async def _load_profile(db, user: dict | None, lang: str = "ru", gender: str = "male") -> dict | None:
+    return speaker.profile_for_synthesis(await _load_profile_row(db, user, lang, gender))
+
+
+async def _load_slots(db, user: dict | None) -> dict[tuple[str, str], dict]:
+    """Every (lang, gender) profile row of this operator, keyed by slot."""
+    slots: dict[tuple[str, str], dict] = {}
+    if not user:
+        return slots
+    rows = await fetchall(db, "SELECT * FROM voice_profiles WHERE user_id = ?", (user["id"],))
+    for row in rows:
+        item = dict(row)
+        slots[(str(item.get("lang") or "ru"), str(item.get("gender") or "male"))] = item
+    return slots
+
+
+def _request_gender(voice: str | None, lang: str) -> str:
+    """Gender implied by the selected voice; defaults to male like resolve_voice."""
+    return tts.voice_gender(voice, lang) or "male"
 
 
 async def _speakable(text: str, lang: str | None) -> str:
@@ -233,7 +263,8 @@ async def synthesize(
     db: aiosqlite.Connection = Depends(get_db),
 ):
     await _guard_voice(request, db, user, payload.text)
-    profile = await _load_profile(db, user)
+    gender = _request_gender(payload.voice, payload.lang)
+    profile = await _load_profile(db, user, payload.lang, gender)
     text = await _speakable(payload.text, payload.lang)
     return await _synthesize(
         text,
@@ -306,7 +337,8 @@ async def synthesize_compat(
 ):
     """Stable public alias requested by the product API: POST /api/tts."""
     await _guard_voice(request, db, user, payload.text)
-    profile = await _load_profile(db, user)
+    gender = _request_gender(payload.voice, payload.lang)
+    profile = await _load_profile(db, user, payload.lang, gender)
     text = await _speakable(payload.text, payload.lang)
     return await _synthesize(
         text,
@@ -342,10 +374,10 @@ async def preview_compat(request: Request):
 # --------------------------------------------------------------------------- #
 _PROFILE_UPSERT = """
 INSERT INTO voice_profiles(
-    user_id, style, reference_path, reference_name, analysis_json,
+    user_id, lang, gender, style, reference_path, reference_name, analysis_json,
     rate, pitch, speed, instructions, clone_voice_id, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(user_id) DO UPDATE SET
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(user_id, lang, gender) DO UPDATE SET
     style = excluded.style,
     reference_path = excluded.reference_path,
     reference_name = excluded.reference_name,
@@ -359,36 +391,53 @@ ON CONFLICT(user_id) DO UPDATE SET
 """
 
 
-async def _elevenlabs_clone(name: str, path: Path) -> tuple[str, str]:
-    """Optional: clone the uploaded sample at ElevenLabs.
+def _elevenlabs_media(suffix: str) -> str:
+    if suffix == ".wav":
+        return "audio/wav"
+    if suffix == ".ogg":
+        return "audio/ogg"
+    return "audio/mpeg"
+
+
+async def _elevenlabs_clone(
+    name: str, path: Path, existing_voice_id: str = ""
+) -> tuple[str, str]:
+    """Optional: create/update the Instant Voice Clone for one speaker slot.
 
     Returns ``(voice_id, error)``. A missing key, a plan limit or a network
     error never blocks the local profile: Polza still reproduces the measured
-    pace and pitch, and the UI is told exactly what happened.
+    pace and pitch, and the UI is told exactly what happened. When the slot
+    already has a ``clone_voice_id`` the sample updates that voice instead of
+    creating a duplicate.
     """
-    key = settings.elevenlabs_api_key
+    key = tts.elevenlabs_api_key()
     if not key:
         return "", "ELEVENLABS_API_KEY не задан — клон не создан, манера подстроена локально"
     try:
         import httpx  # noqa: PLC0415 - optional network path
 
-        media = "audio/wav" if path.suffix.lower() == ".wav" else "audio/mpeg"
+        media = _elevenlabs_media(path.suffix.lower())
         files = {"files": (path.name, path.read_bytes(), media)}
         data = {
             "name": (name or "AI.Voice reference")[:80],
             "description": "AI.Voice live speaker reference",
         }
+        if existing_voice_id:
+            url = f"https://api.elevenlabs.io/v1/voices/{existing_voice_id}/edit"
+        else:
+            url = "https://api.elevenlabs.io/v1/voices/add"
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(60.0, connect=10.0, write=30.0)
         ) as client:
             response = await client.post(
-                "https://api.elevenlabs.io/v1/voices/add",
+                url,
                 headers={"xi-api-key": key},
                 data=data,
                 files=files,
             )
         if response.status_code in (200, 201):
-            return str(response.json().get("voice_id") or ""), ""
+            voice_id = str(response.json().get("voice_id") or "") or existing_voice_id
+            return voice_id, ""
         return "", f"ElevenLabs HTTP {response.status_code}: {response.text[:160]}"
     except Exception as exc:  # noqa: BLE001 - cloning is optional
         log.warning("elevenlabs clone failed: %s", type(exc).__name__)
@@ -400,16 +449,33 @@ async def speaker_styles(
     user: dict | None = Depends(get_optional_user),
     db: aiosqlite.Connection = Depends(get_db),
 ):
-    """Delivery presets + the saved reference profile of this operator."""
-    row = await _load_profile_row(db, user)
+    """Delivery presets + the four (lang, gender) speaker slots of this operator."""
+    slots_rows = await _load_slots(db, user)
+    slots: list[dict[str, object]] = []
+    for lang, gender, label in SLOT_DEFS:
+        slots.append(
+            {
+                "lang": lang,
+                "gender": gender,
+                "label": label,
+                "profile": speaker.profile_payload(slots_rows.get((lang, gender))),
+            }
+        )
+    current_style = speaker.DEFAULT_STYLE
+    if user:
+        current_style = await get_setting(db, f"speaker_style:{user['id']}", speaker.DEFAULT_STYLE)
+    current_style = speaker.normalize_style(current_style)
     return {
-        "styles": speaker.style_catalog(speaker.profile_payload(row)),
-        "profile": speaker.profile_payload(row),
+        "styles": speaker.style_catalog({"style": current_style}),
+        "slots": slots,
+        "style": current_style,
         "default": speaker.DEFAULT_STYLE,
         "auto_breath_default": True,
         "elevenlabs_ready": tts.elevenlabs_ready(),
-        "engine": "polza openai/gpt-4o-mini-tts (verse / shimmer)",
-        "stress_examples": ["звонИт", "договОр", "квартАл", "облегчИть", "стОимость"],
+        "engine": (
+            "elevenlabs eleven_multilingual_v2 (клонированный голос) + "
+            "polza openai/gpt-4o-mini-tts (verse/shimmer RU, ash/nova EN)"
+        ),
     }
 
 
@@ -436,7 +502,7 @@ async def humanize_text(
         auto_breath=payload.auto_breath,
     )
     log.info(
-        "humanize user=%s style=%s engine=%s chars=%s breaths=%s",
+        "humanize user=%s style=%s engine=%s chars=%s beats=%s",
         (user or {}).get("id", 0),
         payload.style,
         result.get("engine"),
@@ -455,22 +521,14 @@ async def set_speaker_style(
     db: aiosqlite.Connection = Depends(get_db),
 ):
     """Persist the chosen delivery preset for this account."""
-    now = utcnow()
-    row = await _load_profile_row(db, user)
-    if row is None:
-        await execute(
-            db,
-            _PROFILE_UPSERT,
-            (user["id"], payload.style, "", "", "{}", "", "", 1.0, "", "", now),
-        )
-    else:
-        await execute(
-            db,
-            "UPDATE voice_profiles SET style = ?, updated_at = ? WHERE user_id = ?",
-            (payload.style, now, user["id"]),
-        )
-    row = await _load_profile_row(db, user)
-    return {"ok": True, "profile": speaker.profile_payload(row)}
+    style = speaker.normalize_style(payload.style)
+    await execute(
+        db,
+        "INSERT INTO settings(key, value) VALUES (?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (f"speaker_style:{user['id']}", style),
+    )
+    return {"ok": True, "style": style}
 
 
 @router.post("/reference")
@@ -480,21 +538,25 @@ async def upload_reference(
     file: UploadFile = File(...),
     style: str = Form(default="clone", pattern=r"^(live|manager|clone)$"),
     lang: str = Form(default="ru", pattern=r"^(ru|en)$"),
+    gender: str = Form(default="male", pattern=r"^(male|female)$"),
     user: dict = Depends(get_current_user),
     db: aiosqlite.Connection = Depends(get_db),
 ):
-    """Save a reference voice sample, measure it and tune the synthesizer.
+    """Save a reference voice sample for one (lang, gender) slot.
 
-    Only a real audio file is accepted; the measurement uses stdlib ``wave``
-    (WAV) or ffmpeg (MP3), never a neural model, so the 512 MB Render limit is
-    safe. When ELEVENLABS_API_KEY is set the sample is also sent for cloning.
+    Only a real audio file is accepted (``.mp3`` / ``.wav`` / ``.ogg``); the
+    measurement uses stdlib ``wave`` (WAV) or ffmpeg (MP3/OGG), never a neural
+    model, so the 512 MB Render limit is safe. When ELEVENLABS_API_KEY is set
+    the sample is also created/updated as an Instant Voice Clone.
     """
+    if (lang, gender) not in SLOT_LABEL:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Неизвестный слот диктора")
     name = str(file.filename or "reference").strip()
     suffix = Path(name).suffix.lower()
-    if suffix not in {".mp3", ".wav"}:
+    if suffix not in {".mp3", ".wav", ".ogg"}:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
-            "Поддерживаются только .mp3 и .wav",
+            "Поддерживаются только .mp3, .wav и .ogg",
         )
     if (file.content_type or "").lower() not in {
         "audio/mpeg",
@@ -502,6 +564,9 @@ async def upload_reference(
         "audio/wav",
         "audio/x-wav",
         "audio/wave",
+        "audio/ogg",
+        "audio/opus",
+        "application/ogg",
         "application/octet-stream",
         "",
     }:
@@ -518,7 +583,7 @@ async def upload_reference(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Файл пустой или слишком короткий")
 
     folder = speaker.reference_dir(user["id"])
-    target = folder / f"reference{suffix}"
+    target = folder / f"reference_{lang}_{gender}{suffix}"
     target.write_bytes(data)
 
     try:
@@ -541,12 +606,19 @@ async def upload_reference(
         ) from exc
 
     profile = speaker.profile_from_analysis(analysis, style, lang)
-    clone_voice_id, clone_note = await _elevenlabs_clone(Path(name).stem, target)
+    existing = await _load_profile_row(db, user, lang, gender)
+    existing_clone_id = str((existing or {}).get("clone_voice_id") or "")
+    label = SLOT_LABEL[(lang, gender)]
+    clone_voice_id, clone_note = await _elevenlabs_clone(
+        f"{label} · {Path(name).stem}", target, existing_clone_id
+    )
     await execute(
         db,
         _PROFILE_UPSERT,
         (
             user["id"],
+            lang,
+            gender,
             profile["style"],
             str(target),
             name[:160],
@@ -559,9 +631,11 @@ async def upload_reference(
             utcnow(),
         ),
     )
-    row = await _load_profile_row(db, user)
+    row = await _load_profile_row(db, user, lang, gender)
     return {
         "ok": True,
+        "lang": lang,
+        "gender": gender,
         "profile": speaker.profile_payload(row),
         "analysis": analysis,
         "elevenlabs": {
@@ -581,13 +655,15 @@ async def upload_reference(
 async def reference_audio(
     user: dict = Depends(get_current_user),
     db: aiosqlite.Connection = Depends(get_db),
+    lang: str = Query(default="ru", pattern=r"^(ru|en)$"),
+    gender: str = Query(default="male", pattern=r"^(male|female)$"),
 ):
-    """Play back the operator's own reference sample."""
-    row = await _load_profile_row(db, user)
+    """Play back the operator's reference sample for one slot."""
+    row = await _load_profile_row(db, user, lang, gender)
     path = Path(str((row or {}).get("reference_path") or ""))
     if not row or not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Образец не загружен")
-    media = "audio/wav" if path.suffix.lower() == ".wav" else "audio/mpeg"
+    media = _elevenlabs_media(path.suffix.lower())
     return FileResponse(path, media_type=media, filename=path.name)
 
 
@@ -597,9 +673,11 @@ async def delete_reference(
     request: Request,
     user: dict = Depends(get_current_user),
     db: aiosqlite.Connection = Depends(get_db),
+    lang: str = Query(default="ru", pattern=r"^(ru|en)$"),
+    gender: str = Query(default="male", pattern=r"^(male|female)$"),
 ):
-    """Forget the uploaded sample and fall back to the live preset."""
-    row = await _load_profile_row(db, user)
+    """Forget one slot's uploaded sample and fall back to the live preset."""
+    row = await _load_profile_row(db, user, lang, gender)
     if not row:
         return {"ok": True, "profile": None}
     saved = Path(str(row.get("reference_path") or ""))
@@ -617,8 +695,8 @@ async def delete_reference(
         "UPDATE voice_profiles SET style = 'live', reference_path = '', "
         "reference_name = '', analysis_json = '', rate = '', pitch = '', "
         "speed = 1.0, instructions = '', clone_voice_id = '', updated_at = ? "
-        "WHERE user_id = ?",
-        (utcnow(), user["id"]),
+        "WHERE user_id = ? AND lang = ? AND gender = ?",
+        (utcnow(), user["id"], lang, gender),
     )
-    row = await _load_profile_row(db, user)
+    row = await _load_profile_row(db, user, lang, gender)
     return {"ok": True, "profile": speaker.profile_payload(row)}

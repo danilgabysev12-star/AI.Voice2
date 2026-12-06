@@ -290,7 +290,7 @@ class Settings:
     tts_voice: str = field(
         default_factory=lambda: os.getenv("TTS_VOICE", "ru-RU-DmitryNeural").strip()
     )
-    tts_rate: str = field(default_factory=lambda: os.getenv("TTS_RATE", "+4%").strip())
+    tts_rate: str = field(default_factory=lambda: os.getenv("TTS_RATE", "+5%").strip())
     tts_pitch: str = field(default_factory=lambda: os.getenv("TTS_PITCH", "+0Hz").strip())
     polza_tts_model: str = field(
         default_factory=lambda: os.getenv("POLZA_TTS_MODEL", "openai/gpt-4o-mini-tts").strip()
@@ -300,6 +300,12 @@ class Settings:
     )
     polza_tts_voice_female: str = field(
         default_factory=lambda: os.getenv("POLZA_TTS_VOICE_FEMALE", "shimmer").strip()
+    )
+    polza_tts_voice_male_en: str = field(
+        default_factory=lambda: os.getenv("POLZA_TTS_VOICE_MALE_EN", "ash").strip()
+    )
+    polza_tts_voice_female_en: str = field(
+        default_factory=lambda: os.getenv("POLZA_TTS_VOICE_FEMALE_EN", "nova").strip()
     )
     elevenlabs_api_key: str = field(
         default_factory=lambda: os.getenv("ELEVENLABS_API_KEY", "").strip()

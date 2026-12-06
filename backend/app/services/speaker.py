@@ -1,4 +1,4 @@
-"""Live speaker direction: delivery presets, breathing markup, stress fixes.
+"""Live speaker direction: delivery presets, breathing markup, wording fixes.
 
 The dry, flat voice of a classic TTS is not a voice problem — it is a *script*
 problem. This module gives the product the same three layers a top YouTube
@@ -7,10 +7,13 @@ voice-over uses:
 1. **A delivery profile** (``live`` / ``manager`` / ``clone``) translated into
    the Polza ``instructions`` prompt plus fallback ``rate`` / ``pitch`` /
    ``speed`` values.
-2. **Breathing markup** — natural ``...`` pauses after greetings, before
-   discourse markers and inside long clauses.
-3. **Russian stress and bureaubabble repair** — ``звонит`` → ``звонИт``,
-   ``договор`` → ``договОр``, ``в настоящее время`` → ``сейчас``.
+2. **Breathing markup** — short live comma / dash beats (``,`` / `` — ``)
+   after greetings, before discourse markers and inside long clauses. No long
+   ``...`` ellipses, which the neural voices stretch into dead-air pauses.
+3. **Russian bureaubabble repair** — ``в настоящее время`` → ``сейчас``,
+   ``осуществляется`` → ``идёт``, ``является`` → ``это``. Stress marks are
+   deliberately not injected: uppercase vowels inside words make the voices
+   mispronounce them.
 
 Everything here is lightweight: stdlib ``wave`` + optional ``mutagen`` for the
 reference sample, no PyTorch / torchaudio / neural networks, so the Render
@@ -53,18 +56,17 @@ STYLES: dict[str, dict[str, object]] = {
         ),
         "rate": "+4%",
         "pitch": "+0Hz",
-        "speed": 1.02,
+        "speed": 1.05,
         "instructions": {
             "ru": (
                 "Ты — живой русский диктор разговорного жанра, как в топовых "
                 "YouTube-роликах. Говори тепло, дружелюбно и с лёгкой улыбкой, "
                 "будто рассказываешь это одному человеку по телефону. Держи "
-                "естественный средний темп, делай короткие микропаузы перед "
-                "ключевыми словами и после вопросов, не читай по бумажке и не "
-                "растягивай гласные. Интонация живая: лёгкий подъём в начале "
-                "фразы, мягкое падение к концу. Не пафос, не рекламный крик, "
-                "не диктор телевидения — обычная человеческая речь. Слоги с "
-                "заглавной гласной произноси с ударением на этой гласной."
+                "естественный живой темп, делай короткие запятые и тире вместо "
+                "долгих пауз, не читай по бумажке и не растягивай гласные. "
+                "Интонация живая: лёгкий подъём в начале фразы, мягкое падение "
+                "к концу. Не пафос, не рекламный крик, не диктор телевидения — "
+                "обычная человеческая речь."
             ),
             "en": (
                 "You are a warm conversational narrator from a top YouTube "
@@ -90,10 +92,9 @@ STYLES: dict[str, dict[str, object]] = {
                 "Ты — уверенный, спокойный менеджер на телефонном звонке. "
                 "Говори чётко и разборчиво, ровным деловым темпом, без пафоса "
                 "и без крика. Тон доброжелательный, но собранный: короткие "
-                "паузы после вопросов, лёгкое ударение на цифрах и названиях "
-                "услуг. Не таратори, не растягивай слова, не изображай "
-                "радиоведущего — это живой деловой разговор. Слоги с "
-                "заглавной гласной произноси с ударением на этой гласной."
+                "запятые и тире после вопросов, лёгкое ударение на цифрах и "
+                "названиях услуг. Не таратори, не растягивай слова, не изображай "
+                "радиоведущего — это живой деловой разговор."
             ),
             "en": (
                 "You are a calm, confident sales manager on a phone call. "
@@ -117,8 +118,8 @@ STYLES: dict[str, dict[str, object]] = {
             "ru": (
                 "Ты повторяешь манеру диктора из загруженного образца: тот же "
                 "темп, та же высота тона, та же мягкость или собранность. "
-                "Говори живо и естественно, с паузами там, где их делает "
-                "человек. Слоги с заглавной гласной произноси с ударением."
+                "Говори живо и естественно, с короткими запятыми и тире там, "
+                "где их делает человек."
             ),
             "en": (
                 "Match the delivery of the uploaded reference speaker: same "
@@ -214,78 +215,6 @@ def style_settings(style: str | None, lang: str = "ru", profile: dict | None = N
     }
 
 
-# --------------------------------------------------------------------------- #
-# Russian stress dictionary (the mistakes a dry script really makes)
-# --------------------------------------------------------------------------- #
-STRESS_WORDS: dict[str, str] = {
-    "звонит": "звонИт",
-    "звонят": "звонЯт",
-    "позвонит": "позвонИт",
-    "позвонишь": "позвонИшь",
-    "созвонимся": "созвонИмся",
-    "договор": "договОр",
-    "договоры": "договОры",
-    "договоров": "договОров",
-    "квартал": "квартАл",
-    "кварталы": "квартАлы",
-    "облегчить": "облегчИть",
-    "облегчит": "облегчИт",
-    "стоимость": "стОимость",
-    "стоимостей": "стОимостей",
-    "каталог": "каталОг",
-    "красивее": "красИвее",
-    "жалюзи": "жалюзИ",
-    "свекла": "свЁкла",
-    "торты": "тОрты",
-    "банты": "бАнты",
-    "шарфы": "шАрфы",
-    "портфель": "портфЕль",
-    "цемент": "цемЕнт",
-    "центнер": "цЕнтнер",
-    "хозяева": "хозЯева",
-    "средства": "срЕдства",
-    "документ": "докумЕнт",
-    "документы": "докумЕнты",
-    "обеспечение": "обеспЕчение",
-    "ходатайство": "ходАтайство",
-    "феномен": "фенОмен",
-    "эксперт": "экспЕрт",
-    "эксперты": "экспЕрты",
-    "диспансер": "диспансЕр",
-    "некролог": "некролОг",
-    "алкоголь": "алкогОль",
-    "аэропорты": "аэропОрты",
-    "бухгалтеров": "бухгАлтеров",
-    "гражданство": "граждАнство",
-    "дефис": "дефИс",
-    "диалог": "диалОг",
-    "досуг": "досУг",
-    "значимость": "знАчимость",
-    "иконопись": "иконопИсь",
-    "инсульт": "инсУльт",
-    "искра": "Искра",
-    "камбала": "кАмбала",
-    "клала": "клАла",
-    "клеить": "клЕить",
-    "кредит": "кредИт",
-    "ломота": "ломОта",
-    "мусоропровод": "мусоропровОд",
-    "намерение": "намЕрение",
-    "начать": "начАть",
-    "недуг": "недУг",
-    "подростковый": "подрОстковый",
-    "положить": "положИть",
-    "поняла": "понялА",
-    "премировать": "премировАть",
-    "прибыль": "прИбыль",
-    "приняли": "прИняли",
-    "свободнее": "свободнЕе",
-    "столяр": "столЯр",
-    "таможня": "тамОжня",
-    "уведомить": "уведОмить",
-    "усугубить": "усугубИть",
-    "щавель": "щавЕль",
-}
 
 # Dry officialese -> live spoken Russian. Case-insensitive, longest first.
 BUREAUCRATESE: tuple[tuple[str, str], ...] = (
@@ -320,17 +249,6 @@ BUREAUCRATESE: tuple[tuple[str, str], ...] = (
     ("таким образом", "значит"),
 )
 
-_STRESS_REPLACEMENTS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
-    (
-        re.compile(
-            rf"(?<![А-Яа-яЁёA-Za-z]){re.escape(wrong)}(?![А-Яа-яЁёA-Za-z])",
-            re.IGNORECASE,
-        ),
-        right,
-    )
-    for wrong, right in STRESS_WORDS.items()
-)
-
 
 def _match_case(marked: str, original: str) -> str:
     if not original:
@@ -343,22 +261,15 @@ def _match_case(marked: str, original: str) -> str:
 
 
 def fix_stress(text: str) -> tuple[str, list[dict[str, str]]]:
-    """Uppercase the stressed vowel in the words Russians mispronounce."""
-    value = str(text or "")
-    changes: list[dict[str, str]] = []
-    for pattern, right in _STRESS_REPLACEMENTS:
-        def _replace(match: re.Match[str], right: str = right) -> str:
-            original = match.group(0)
-            # A capital beyond the first letter is the author's own stress mark.
-            if original[1:] != original[1:].lower():
-                return original
-            marked = _match_case(right, original)
-            if marked != original:
-                changes.append({"from": original, "to": marked})
-            return marked
+    """Stress marks are intentionally no longer injected.
 
-        value = pattern.sub(_replace, value)
-    return value, changes
+    A capital letter inside a word (``звонИт``) made the neural voices read the
+    syllable with a robotic over-emphasis and even mangled the word. Polza
+    ``gpt-4o-mini-tts`` and ``eleven_multilingual_v2`` already place Russian word
+    stress correctly on their own, so the text is returned untouched and no
+    uppercase vowel is ever inserted.
+    """
+    return str(text or ""), []
 
 
 _BUREAU_RE = re.compile(
@@ -388,7 +299,11 @@ def live_wording(text: str) -> tuple[str, list[dict[str, str]]]:
 # --------------------------------------------------------------------------- #
 # Breathing markup
 # --------------------------------------------------------------------------- #
-_PAUSE = "..."
+# A short comma beat and a slightly longer dash beat replace the old ``...``
+# ellipsis, which the neural voices stretched into a long, dead-air pause.
+_BREATH_COMMA = ", "
+_BREATH_DASH = " — "
+_ELLIPSIS_RE = re.compile(r"\.{2,}|…+")
 _DISCOURSE = (
     "смотрите",
     "кстати",
@@ -429,42 +344,57 @@ def _split_long_sentence(sentence: str, limit_words: int = 16) -> str:
         return sentence
     middle = len(sentence) / 2
     cut = min(commas, key=lambda pos: abs(pos - middle))
-    return f"{sentence[:cut]} {_PAUSE} {sentence[cut + 1:].lstrip()}"
+    return f"{sentence[:cut]} {_BREATH_DASH} {sentence[cut + 1:].lstrip()}"
+
+
+def _greeting_repl(match: re.Match[str]) -> str:
+    """A comma after a bare greeting, a short dash after an exclaimed one."""
+    word = match.group(1)
+    if word and word[-1:] in "!?.":
+        return word + _BREATH_DASH
+    return word + _BREATH_COMMA
 
 
 def add_breath_pauses(text: str, lang: str = "ru") -> tuple[str, int]:
-    """Insert natural ``...`` breaths the way a live narrator places them."""
+    """Insert short, live comma/dash beats; never a long ``...`` pause."""
     if not str(text or "").strip():
         return "", 0
     value = re.sub(r"\s+", " ", str(text)).strip()
-    value = re.sub(r"\.{3,}", _PAUSE, value)
-    before = value.count(_PAUSE)
+    # Any author ellipsis collapses to a short comma beat.
+    value = _ELLIPSIS_RE.sub(_BREATH_COMMA, value)
+    count = 0
 
-    # A breath between finished sentences.
-    value = re.sub(r"([.!?])\s+(?=[А-ЯЁA-Z0-9])", rf"\1 {_PAUSE} ", value)
+    # A short dash beat between finished sentences.
+    value, added = re.subn(r"([.!?])\s+(?=[А-ЯЁA-Z0-9])", rf"\1{_BREATH_DASH}", value)
+    count += added
 
-    # A breath after the greeting, before the first real idea.
-    value = _GREETING_RE.sub(rf"\1 {_PAUSE} ", value)
+    # A beat after the greeting, before the first real idea.
+    value, added = _GREETING_RE.subn(_greeting_repl, value)
+    count += added
 
-    # A breath before each live discourse marker.
-    value = _DISCOURSE_RE.sub(rf"\1\2 {_PAUSE} ", value)
+    # A comma beat before each live discourse marker.
+    value, added = _DISCOURSE_RE.subn(rf"\1\2{_BREATH_COMMA}", value)
+    count += added
 
-    # Long clauses get one breath in the middle.
+    # Long clauses get one dash beat in the middle.
     parts = [part for part in _SENTENCE_RE.findall(value) if part is not None]
     rebuilt: list[str] = []
     for part in parts:
-        rebuilt.append(_split_long_sentence(part))
+        split = _split_long_sentence(part)
+        if split != part:
+            count += 1
+        rebuilt.append(split)
     value = "".join(rebuilt) if rebuilt else value
 
-    # Tidy: no double punctuation, no breath glued to a comma.
-    value = re.sub(r"\s*,\s*\.\.\.", ", ...", value)
-    value = re.sub(r"\.\.\.\s*,", "...", value)
-    value = re.sub(r"([.!?])\s*\.\.\.", r"\1 ...", value)
-    value = re.sub(r"\.\.\.\s*\.\.\.", _PAUSE, value)
+    # Tidy: no doubled punctuation, no beat glued to a comma.
+    value = re.sub(r",\s*,+", _BREATH_COMMA, value)
+    value = re.sub(r"\s*,\s*—\s*,", _BREATH_COMMA, value)
+    value = re.sub(r"([.!?])\s*,\s*", r"\1 ", value)
+    value = re.sub(r"—\s*—+", "—", value)
     value = re.sub(r"\s{2,}", " ", value)
     value = re.sub(r"\s+([!?])", r"\1", value)
     value = value.strip()
-    return value, value.count(_PAUSE) - before
+    return value, count
 
 
 def humanize_rules(text: str, style: str = STYLE_LIVE, lang: str = "ru") -> dict[str, object]:
@@ -497,12 +427,9 @@ _HUMANIZE_SYSTEM = """Ты — режиссёр живой устной речи
 
 Правила:
 1. Сохрани ВСЕ факты, цифры, названия, цены и смысл. Ничего не добавляй от себя.
-2. Поставь естественные дыхательные паузы «...». Пауза — после приветствия,
-   перед ключевыми словами, после вопросов и между смысловыми блоками.
-   Не ставь больше одной паузы «...» на каждые 10 слов.
-3. Исправь ударения в сложных русских словах, выделив ударную гласную
-   заглавной буквой: звонИт, договОр, квартАл, облегчИть, стОимость,
-   каталОг, красИвее. Заглавная ровно одна — на ударной гласной.
+2. Ставь короткие живые связки — запятые и короткие тире « — » — вместо долгих
+   пауз. Никаких многоточий «...» и длинных драматических пауз.
+3. Не выделяй ударения заглавными буквами внутри слов — пиши обычным текстом.
 4. Замени канцелярит на живые разговорные связки: «в настоящее время» ->
    «сейчас», «осуществляется» -> «идёт», «является» -> «это».
 5. Не используй markdown, списки, кавычки, эмодзи и пояснения.
@@ -512,7 +439,7 @@ _HUMANIZE_SYSTEM = """Ты — режиссёр живой устной речи
 _HUMANIZE_STYLE_HINT = {
     STYLE_LIVE: "Подача: тёплый живой диктор, дружелюбно, с лёгкой улыбкой.",
     STYLE_MANAGER: "Подача: спокойный уверенный менеджер на звонке, чётко и по делу.",
-    STYLE_CLONE: "Подача: повтори манеру диктора — ровный темп, естественные паузы.",
+    STYLE_CLONE: "Подача: повтори манеру диктора — ровный темп, короткие живые паузы.",
 }
 
 
@@ -613,16 +540,16 @@ async def humanize_text(
         log.info("humanize llm answer rejected, rules used")
         return result
 
-    # Stress / wording safety net on top of the model answer.
+    # Wording safety net on top of the model answer (stress marks are gone).
     candidate, extra_stress = fix_stress(candidate)
     if not auto_breath:
-        candidate = re.sub(r"\s*\.\.\.\s*", " ", candidate)
+        candidate = re.sub(r"\s*\.{2,}\s*", " ", candidate)
         candidate = re.sub(r"\s{2,}", " ", candidate).strip()
     result.update(
         {
             "text": candidate,
             "engine": "llm",
-            "breaths": candidate.count(_PAUSE),
+            "breaths": candidate.count(_BREATH_DASH),
             "chars": len(candidate),
             "stress": extra_stress or rules.get("stress", []),
             "wording": rules.get("wording", []),
