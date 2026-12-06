@@ -241,7 +241,8 @@
       autoBreath: lsGet('dv_auto_breath', '1') !== '0',
       profile: null,
       catalog: [],
-      slots: []
+      slots: [],
+      selectedVoice: 'ru_male'
     },
     dial: {
       lines: [],
@@ -1444,8 +1445,9 @@
     const loaded = Boolean(profile && profile.has_reference);
     const presetAvail = Boolean(slot.preset_available);
     const hasAudio = loaded || presetAvail;
+    const isSelected = state.speaker.selectedVoice === `${slot.lang}_${slot.gender}`;
     const root = document.createElement('div');
-    root.className = 'clone-slot' + (hasAudio ? ' is-loaded' : '');
+    root.className = 'clone-slot' + (hasAudio ? ' is-loaded' : '') + (isSelected ? ' is-selected' : '');
     root.dataset.lang = slot.lang;
     root.dataset.gender = slot.gender;
 
@@ -1456,23 +1458,101 @@
     const status = document.createElement('span');
     status.className = 'clone-slot-status' + (hasAudio ? ' is-loaded' : '');
     if (loaded) {
-      status.textContent = 'Свой образец загружен';
+      status.textContent = 'Загружен свой';
     } else if (presetAvail) {
-      status.textContent = 'Живой диктор (готов к работе)';
+      status.textContent = 'Встроенный образец';
     } else {
-      status.textContent = 'Не загружен';
+      status.textContent = 'Нет образца';
     }
     head.appendChild(title);
     head.appendChild(status);
 
+    // Clicking the card plays the audio AND selects it
+    root.addEventListener('click', (e) => {
+      // Don't trigger if clicking a button inside
+      if (e.target.closest('button, label, input')) return;
+      if (!hasAudio) return;
+      // Select this voice
+      state.speaker.selectedVoice = `${slot.lang}_${slot.gender}`;
+      // Unselect all, select this one
+      $$('#cloneUpload .clone-slot').forEach((el) => el.classList.remove('is-selected'));
+      root.classList.add('is-selected');
+      // Play the audio
+      playVoiceReference(slot.lang, slot.gender);
+    });
+
     const actions = document.createElement('div');
     actions.className = 'clone-slot-actions';
 
-    const fileId = `voiceSampleFile_${slot.lang}_${slot.gender}`;
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'btn ghost sm';
+    playBtn.textContent = '▶ Послушать';
+    playBtn.disabled = !hasAudio;
+    playBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!hasAudio) return;
+      // Select this voice
+      state.speaker.selectedVoice = `${slot.lang}_${slot.gender}`;
+      $$('#cloneUpload .clone-slot').forEach((el) => el.classList.remove('is-selected'));
+      root.classList.add('is-selected');
+      playVoiceReference(slot.lang, slot.gender);
+    });
+
+    actions.appendChild(playBtn);
+
+    // Reset/delete button (only when user uploaded own sample)
+    if (loaded) {
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'btn ghost sm';
+      resetBtn.textContent = 'Сбросить';
+      resetBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteVoiceReference(slot.lang, slot.gender);
+      });
+      actions.appendChild(resetBtn);
+    }
+
+    const note = document.createElement('p');
+    note.className = 'field-hint';
+    const analysis = (profile && profile.analysis) || {};
+    if (loaded && analysis.tempo_wpm) {
+      note.textContent = `Образец «${profile.reference_name || 'диктор'}»: темп ≈${analysis.tempo_wpm} слов/мин, тон ≈${analysis.pitch_hz} Гц.`;
+    } else if (presetAvail) {
+      note.textContent = `Диктор из открытого датасета Common Voice. Загрузите свой образец, чтобы заменить.`;
+    } else {
+      note.textContent = 'Загрузите образец голоса (.mp3 / .wav / .ogg) для этого диктора.';
+    }
+
+    root.appendChild(head);
+    root.appendChild(actions);
+    root.appendChild(note);
+    return root;
+  }
+
+  function renderVoiceCards() {
+    const cloneBox = $('#cloneUpload');
+    if (!cloneBox) return;
+    cloneBox.innerHTML = '';
+
+    // Render the 4 voice cards
+    const apiSlots = state.speaker.slots || [];
+    SPEAKER_SLOTS.forEach((displaySlot) => {
+      const apiSlot = apiSlots.find((s) => s.lang === displaySlot.lang && s.gender === displaySlot.gender);
+      const merged = apiSlot ? { ...displaySlot, ...apiSlot } : displaySlot;
+      cloneBox.appendChild(buildSlotNode(merged));
+    });
+
+    // Single upload button at the bottom
+    const uploadArea = document.createElement('div');
+    uploadArea.className = 'clone-slot-upload-area';
+    const fileId = 'voiceSampleFile_global';
     const label = document.createElement('label');
-    label.className = 'btn ghost sm file-btn';
+    label.className = 'btn ghost sm';
     label.setAttribute('for', fileId);
-    label.textContent = '↑ Загрузить образец';
+    label.textContent = '↑ Загрузить свой образец';
+    label.style.fontSize = '11.5px';
     const input = document.createElement('input');
     input.id = fileId;
     input.type = 'file';
@@ -1480,46 +1560,17 @@
     input.className = 'hidden';
     input.addEventListener('change', (event) => {
       const file = event.target.files && event.target.files[0];
-      if (file) uploadVoiceSample(file, slot.lang, slot.gender);
+      if (!file) return;
+      // Determine which slot to upload to based on selected voice or first
+      const selected = state.speaker.selectedVoice || 'ru_male';
+      const [lang, gender] = selected.split('_');
+      uploadVoiceSample(file, lang, gender);
       event.target.value = '';
     });
-
-    const playBtn = document.createElement('button');
-    playBtn.type = 'button';
-    playBtn.className = 'btn ghost sm';
-    playBtn.textContent = '▶ Послушать';
-    playBtn.disabled = !hasAudio;
-    playBtn.addEventListener('click', () => playVoiceReference(slot.lang, slot.gender));
-
-    const resetBtn = document.createElement('button');
-    resetBtn.type = 'button';
-    resetBtn.className = 'btn ghost sm';
-    resetBtn.textContent = loaded ? 'Сбросить / Удалить' : '';
-    resetBtn.disabled = !loaded;
-    if (loaded) {
-      resetBtn.addEventListener('click', () => deleteVoiceReference(slot.lang, slot.gender));
-    }
-
-    actions.appendChild(label);
-    actions.appendChild(input);
-    actions.appendChild(playBtn);
-    if (loaded) actions.appendChild(resetBtn);
-
-    const note = document.createElement('p');
-    note.className = 'field-hint';
-    const analysis = (profile && profile.analysis) || {};
-    if (loaded && analysis.tempo_wpm) {
-      note.textContent = `Образец «${profile.reference_name || 'диктор'}»: темп ≈${analysis.tempo_wpm} слов/мин, тон ≈${analysis.pitch_hz} Гц. ${profile.clone_voice_id ? 'Голос клонирован в ElevenLabs.' : ''}`.trim();
-    } else if (presetAvail) {
-      note.textContent = 'Фрагмент 5–30 секунд (.mp3 / .wav / .ogg): сервер измерит темп и высоту тона и подстроит диктора. Или слушайте встроенный образец.';
-    } else {
-      note.textContent = 'Фрагмент 5–30 секунд (.mp3 / .wav / .ogg): сервер измерит темп и высоту тона и подстроит диктора.';
-    }
-
-    root.appendChild(head);
-    root.appendChild(actions);
-    root.appendChild(note);
-    return root;
+    uploadArea.appendChild(label);
+    uploadArea.appendChild(input);
+    cloneBox.appendChild(uploadArea);
+  }
   }
 
   function renderSpeakerStyles() {
@@ -1529,32 +1580,31 @@
       button.classList.toggle('is-active', on);
       button.setAttribute('aria-pressed', String(on));
     });
-    const cloneBox = $('#cloneUpload');
-    if (!cloneBox) return;
-    cloneBox.classList.toggle('hidden', active !== 'clone');
-    cloneBox.innerHTML = '';
-    if (active === 'clone') {
-      // Use API-loaded slots (with preset info) merged with hardcoded display data
-      const apiSlots = state.speaker.slots || [];
-      SPEAKER_SLOTS.forEach((displaySlot) => {
-        const apiSlot = apiSlots.find((s) => s.lang === displaySlot.lang && s.gender === displaySlot.gender);
-        const merged = apiSlot ? { ...displaySlot, ...apiSlot } : displaySlot;
-        cloneBox.appendChild(buildSlotNode(merged));
-      });
-    }
+    // Voice cards are always visible (no longer hidden under clone-only)
+    renderVoiceCards();
   }
 
   async function loadSpeakerStyles() {
     try {
       const data = await api('/api/voice/speaker-styles');
       if (Array.isArray(data.styles) && data.styles.length) state.speaker.catalog = data.styles;
-      if (Array.isArray(data.slots)) state.speaker.slots = data.slots;
+      if (Array.isArray(data.slots)) {
+        state.speaker.slots = data.slots;
+        // Default selected voice: first available preset
+        const firstWithPreset = data.slots.find((s) => s.preset_available || (s.profile && s.profile.has_reference));
+        if (firstWithPreset) {
+          state.speaker.selectedVoice = `${firstWithPreset.lang}_${firstWithPreset.gender}`;
+        } else {
+          state.speaker.selectedVoice = state.speaker.selectedVoice || 'ru_male';
+        }
+      }
       if (data.style && SPEAKER_STYLES.includes(data.style)) {
         state.speaker.style = data.style;
         lsSet('dv_speaker_style', state.speaker.style);
       }
     } catch (_) {
       // Offline / cold start: the local presets still work.
+      state.speaker.selectedVoice = state.speaker.selectedVoice || 'ru_male';
     }
     renderSpeakerStyles();
   }
@@ -1753,8 +1803,10 @@
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const idx = (state.speaker.slots || []).findIndex((s) => s.lang === lang && s.gender === gender);
       if (idx >= 0) state.speaker.slots[idx].profile = null;
+      // Re-select this slot's preset as default
+      state.speaker.selectedVoice = `${lang}_${gender}`;
       renderSpeakerStyles();
-      toast('Образец удалён');
+      toast('Образец удалён, восстановлен встроенный диктор');
     } catch (_) {
       toast('Не удалось удалить образец', true);
     }
