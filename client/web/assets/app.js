@@ -4162,14 +4162,14 @@
   async function openVipProject(projectId) {
     try {
       const data = await api(`/api/vip/projects/${projectId}`, { keepSession: true });
-      showVipPreview(data.html, data.title, data.kind);
+      showVipPreview(data.html, data.title, data.kind, projectId);
     } catch (error) {
       toast(error.message, true);
     }
   }
 
-  function showVipPreview(html, title, kind) {
-    renderLivePreview('vip', html, title, { frame: '#vipPreview', link: '#vipOpen' });
+  function showVipPreview(html, title, kind, demoId) {
+    renderLivePreview('vip', html, title, { frame: '#vipPreview', link: '#vipOpen' }, demoId);
     $('#vipNote').textContent = `${title || 'Проект'} · ${kind === 'site' ? 'полноценный сайт' : 'шаблонный макет'} · песочница без скриптов.`;
     $('#vipSource').textContent = kind === 'site' ? 'AI-сайт' : 'AI-макет';
   }
@@ -4194,7 +4194,7 @@
         },
         keepSession: true
       });
-      showVipPreview(data.html, data.title, data.kind);
+      showVipPreview(data.html, data.title, data.kind, data.id);
       setShareDemo('vip', data.id, data.title);
       $('#vipStatus').textContent = data.source === 'template_fallback'
         ? 'Модель не вернула HTML — показан резервный шаблон, проект сохранён.'
@@ -4405,29 +4405,6 @@
   }
 
   /* ---------------- live preview (inline iframe + view switch) ---------------- */
-  const previewBlobUrl = { mockup: null, vip: null };
-
-  function escapeAttr(value) {
-    return String(value == null ? '' : value)
-      .replace(/&/g, '&amp;')
-      .replace(/"/g, '&quot;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-  }
-
-  /* Standalone page for the "open in new tab" link: the generated HTML only
-     ever runs inside a fully sandboxed iframe, never as the top document. */
-  function standalonePreviewUrl(html, title) {
-    const safeTitle = escapeAttr(title || 'Демо-сайт AI.Voice');
-    const shell = '<!doctype html><html lang="ru"><head><meta charset="utf-8">'
-      + '<meta name="viewport" content="width=device-width, initial-scale=1">'
-      + '<title>' + safeTitle + '</title>'
-      + '<style>html,body{margin:0;height:100%;background:#0b0d13}'
-      + 'iframe{display:block;width:100%;height:100%;border:0;background:#fff}</style>'
-      + '</head><body><iframe sandbox referrerpolicy="no-referrer" title="'
-      + safeTitle + '" srcdoc="' + escapeAttr(html) + '"></iframe></body></html>';
-    return URL.createObjectURL(new Blob([shell], { type: 'text/html' }));
-  }
 
   function resetViewSwitch(frame) {
     const panel = frame.closest('.mockup-preview, .vip-preview');
@@ -4440,7 +4417,7 @@
     });
   }
 
-  function renderLivePreview(key, html, title, config) {
+  function renderLivePreview(key, html, title, config, demoId) {
     const frame = $(config.frame);
     if (!frame || typeof html !== 'string' || !html.trim()) return;
     resetViewSwitch(frame);
@@ -4455,15 +4432,12 @@
     if (!config.link) return;
     const link = $(config.link);
     if (!link) return;
-    if (previewBlobUrl[key]) {
-      URL.revokeObjectURL(previewBlobUrl[key]);
-      previewBlobUrl[key] = null;
-    }
-    try {
-      previewBlobUrl[key] = standalonePreviewUrl(html, title);
-      link.href = previewBlobUrl[key];
+    // Use server-side demo URL instead of blob: URL (fixes pywebview "Get app to open this link" error)
+    if (demoId) {
+      const baseUrl = window.location.origin;
+      link.href = `${baseUrl}/demo/${demoId}`;
       link.hidden = false;
-    } catch (error) {
+    } else {
       link.hidden = true;
     }
   }
@@ -4498,7 +4472,7 @@
         method: 'POST',
         body: { business_name: name, niche: $('#mockupNiche').value, accent: $('#mockupAccent').value }
       });
-      renderLivePreview('mockup', data.html, data.title, { frame: '#previewFrame', link: '#previewOpen' });
+      renderLivePreview('mockup', data.html, data.title, { frame: '#previewFrame', link: '#previewOpen' }, data.id);
       $('#previewTitle').textContent = data.title;
       setShareDemo('mockup', data.id, data.title);
       toast('Демо-макет готов. Отправьте ссылку в WhatsApp или Telegram.');

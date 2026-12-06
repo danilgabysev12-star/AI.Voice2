@@ -392,6 +392,40 @@ async def robots():
     return PlainTextResponse("User-agent: *\nDisallow: /api/\n")
 
 
+@app.post("/api/demos")
+async def create_demo(
+    request: Request,
+    db=Depends(get_db),
+):
+    """Save arbitrary HTML as a shareable demo site and return /demo/{id} URL."""
+    from ..db import execute as _exec, utcnow as _now, audit as _audit
+    from ..deps import get_current_user as _get_user
+    from ..security import client_ip as _cip
+
+    user = _get_user(request)
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Невалидный JSON")
+
+    html = body.get("html", "")
+    title = str(body.get("title", "Демо-сайт AI.Voice"))[:200]
+    if not html or not isinstance(html, str) or len(html) < 50:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "HTML слишком короткий или пустой")
+    demo_id = secrets.token_urlsafe(8)
+    await _exec(
+        db,
+        "INSERT INTO mockups(id, user_id, title, html, created_at) VALUES (?, ?, ?, ?, ?)",
+        (demo_id, user["id"], title, html, _now()),
+    )
+    await _audit(db, user["id"], "demo.create", f"demo={demo_id}", _cip(request))
+    return {
+        "id": demo_id,
+        "url": f"/demo/{demo_id}",
+        "full_url": f"{request.base_url}demo/{demo_id}",
+    }
+
+
 RELEASE_TAG = settings.release_tag
 RELEASE_REPO = settings.release_repo
 
