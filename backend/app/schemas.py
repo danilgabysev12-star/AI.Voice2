@@ -226,6 +226,8 @@ class TtsRequest(StrictModel):
     pitch: str | None = Field(default=None, max_length=12)
     lang: str = Field(default="ru", pattern=r"^(ru|en)$")
     speed: float = Field(default=1.0, ge=1.0, le=1.45)
+    style: str | None = Field(default=None, max_length=16, pattern=r"^(live|manager|clone)?$")
+    auto_breath: bool = False
 
     @field_validator("text")
     @classmethod
@@ -251,6 +253,31 @@ class TtsRequest(StrictModel):
         if value not in allowed:
             raise ValueError("Выберите голос из библиотеки AI.Voice")
         return value
+
+
+class HumanizeRequest(StrictModel):
+    """Dry script -> live narrator markup (pauses, stress, spoken wording)."""
+
+    text: str = Field(min_length=1, max_length=1200)
+    style: str = Field(default="live", max_length=16, pattern=r"^(live|manager|clone)$")
+    lang: str = Field(default="ru", pattern=r"^(ru|en)$")
+    auto_breath: bool = True
+    use_llm: bool = True
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, value: str) -> str:
+        text = str(value or "").strip()
+        if not text:
+            raise ValueError("Пустой текст")
+        # Control chars never belong in a script; newlines become pauses.
+        text = "".join(ch for ch in text if ch >= " " or ch in "\n\t")
+        return text[:1200]
+
+
+class SpeakerStyleRequest(StrictModel):
+    style: str = Field(default="live", max_length=16, pattern=r"^(live|manager|clone)$")
+    lang: str = Field(default="ru", pattern=r"^(ru|en)$")
 
 
 class PhoneRingRequest(StrictModel):

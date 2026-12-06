@@ -258,6 +258,20 @@ CREATE TABLE IF NOT EXISTS vip_projects (
     html       TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS voice_profiles (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id        INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    style          TEXT NOT NULL DEFAULT 'live',
+    reference_path TEXT NOT NULL DEFAULT '',
+    reference_name TEXT NOT NULL DEFAULT '',
+    analysis_json  TEXT NOT NULL DEFAULT '',
+    rate           TEXT NOT NULL DEFAULT '',
+    pitch          TEXT NOT NULL DEFAULT '',
+    speed          REAL NOT NULL DEFAULT 1.0,
+    instructions   TEXT NOT NULL DEFAULT '',
+    clone_voice_id TEXT NOT NULL DEFAULT '',
+    updated_at     TEXT NOT NULL DEFAULT ''
+);
 CREATE INDEX IF NOT EXISTS idx_calls_user ON calls(user_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status, created_at);
@@ -407,6 +421,20 @@ CREATE TABLE IF NOT EXISTS vip_projects (
     brief      TEXT NOT NULL DEFAULT '',
     html       TEXT NOT NULL,
     created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS voice_profiles (
+    id             BIGSERIAL PRIMARY KEY,
+    user_id        BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    style          TEXT NOT NULL DEFAULT 'live',
+    reference_path TEXT NOT NULL DEFAULT '',
+    reference_name TEXT NOT NULL DEFAULT '',
+    analysis_json  TEXT NOT NULL DEFAULT '',
+    rate           TEXT NOT NULL DEFAULT '',
+    pitch          TEXT NOT NULL DEFAULT '',
+    speed          REAL NOT NULL DEFAULT 1.0,
+    instructions   TEXT NOT NULL DEFAULT '',
+    clone_voice_id TEXT NOT NULL DEFAULT '',
+    updated_at     TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_calls_user ON calls(user_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, created_at DESC);

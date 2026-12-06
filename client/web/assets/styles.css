@@ -1446,3 +1446,71 @@ body.ban-active { overflow: hidden; }
 .demo-history-item span { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .transcript-history .bubble { max-width: 88%; }
 
+
+/* ---------- live speaker direction: humanizer + delivery presets ---------- */
+.humanize-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 9px;
+}
+.humanize-bar .btn { flex: 0 1 auto; }
+.humanize-bar .switch-label { font-size: 11.5px; }
+#humanizeBtn.is-busy { opacity: 0.6; cursor: progress; }
+#humanizeNote.is-ok { color: #86efac; }
+#humanizeNote.is-error { color: #fca5a5; }
+
+.speaker-style {
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.speaker-style-title {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+  margin-bottom: 8px;
+}
+.style-presets {
+  display: grid;
+  gap: 7px;
+}
+.style-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s, background 0.18s, color 0.18s;
+}
+.style-btn strong { font-size: 12.5px; color: var(--text); font-weight: 600; }
+.style-btn span { font-size: 10.5px; line-height: 1.4; color: var(--muted-2); }
+.style-btn:hover { border-color: var(--line-strong); color: var(--text); }
+.style-btn.is-active {
+  border-color: rgba(129, 140, 248, 0.55);
+  background: rgba(99, 102, 241, 0.14);
+}
+.style-btn.is-active strong { color: #dfe4ff; }
+.clone-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  padding: 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+.clone-upload .field-hint { flex-basis: 100%; margin: 0; }
+.clone-upload .btn { flex: 0 1 auto; }

@@ -1,19 +1,34 @@
 """Neural voice: Polza AI TTS + edge-tts fallback, MP3 only (no browser TTS)."""
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import re
+from pathlib import Path
 
 import aiosqlite
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
+from fastapi.responses import FileResponse
 
 from ..config import settings
-from ..db import get_db
-from ..deps import get_optional_user
+from ..db import execute, fetchone, get_db, utcnow
+from ..deps import get_current_user, get_optional_user
 from ..ratelimit import limiter
-from ..schemas import TtsRequest
+from ..schemas import HumanizeRequest, SpeakerStyleRequest, TtsRequest
 from ..security import client_ip
-from ..services import antifraud, tts, translate
+from ..services import antifraud, speaker, tts, translate
 
 log = logging.getLogger("voiceai.voice-tts")
 router = APIRouter(prefix="/api/voice", tags=["voice"])
@@ -134,6 +149,10 @@ async def _synthesize(
     pitch=None,
     lang: str = "ru",
     speed: float = 1.0,
+    *,
+    style: str | None = None,
+    profile: dict | None = None,
+    auto_breath: bool = False,
 ) -> Response:
     """One audio response for every route: central `synthesize_speech`.
 
@@ -143,7 +162,15 @@ async def _synthesize(
     """
     try:
         audio, meta = await tts.synthesize_speech(
-            text, voice, lang, speed, rate=rate, pitch=pitch
+            text,
+            voice,
+            lang,
+            speed,
+            rate=rate,
+            pitch=pitch,
+            style=style,
+            profile=profile,
+            auto_breath=auto_breath,
         )
     except tts.TtsInputError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
@@ -176,6 +203,20 @@ async def _guard_voice(request: Request, db, user: dict | None, text: str) -> No
     )
 
 
+async def _load_profile_row(db, user: dict | None) -> dict | None:
+    """The persisted speaker profile of the signed-in operator, if any."""
+    if not user:
+        return None
+    row = await fetchone(
+        db, "SELECT * FROM voice_profiles WHERE user_id = ?", (user["id"],)
+    )
+    return dict(row) if row else None
+
+
+async def _load_profile(db, user: dict | None) -> dict | None:
+    return speaker.profile_for_synthesis(await _load_profile_row(db, user))
+
+
 async def _speakable(text: str, lang: str | None) -> str:
     """EN edition never voices Russian: translate stray Cyrillic first."""
     if _is_english(lang) and translate.has_cyrillic(text):
@@ -192,8 +233,19 @@ async def synthesize(
     db: aiosqlite.Connection = Depends(get_db),
 ):
     await _guard_voice(request, db, user, payload.text)
+    profile = await _load_profile(db, user)
     text = await _speakable(payload.text, payload.lang)
-    return await _synthesize(text, payload.voice, payload.rate, payload.pitch, payload.lang, payload.speed)
+    return await _synthesize(
+        text,
+        payload.voice,
+        payload.rate,
+        payload.pitch,
+        payload.lang,
+        payload.speed,
+        style=payload.style or (profile or {}).get("style"),
+        profile=profile,
+        auto_breath=payload.auto_breath,
+    )
 
 
 @router.get("/preview/{voice_key}")
@@ -254,8 +306,19 @@ async def synthesize_compat(
 ):
     """Stable public alias requested by the product API: POST /api/tts."""
     await _guard_voice(request, db, user, payload.text)
+    profile = await _load_profile(db, user)
     text = await _speakable(payload.text, payload.lang)
-    return await _synthesize(text, payload.voice, payload.rate, payload.pitch, payload.lang)
+    return await _synthesize(
+        text,
+        payload.voice,
+        payload.rate,
+        payload.pitch,
+        payload.lang,
+        payload.speed,
+        style=payload.style or (profile or {}).get("style"),
+        profile=profile,
+        auto_breath=payload.auto_breath,
+    )
 
 
 @router.get("/preview")
@@ -272,3 +335,290 @@ async def preview_compat(request: Request):
     return await _synthesize(
         PREVIEW_TEXT, settings.tts_voice, settings.tts_rate, settings.tts_pitch
     )
+
+
+# --------------------------------------------------------------------------- #
+# Live speaker direction: delivery presets, humanizer, reference sample
+# --------------------------------------------------------------------------- #
+_PROFILE_UPSERT = """
+INSERT INTO voice_profiles(
+    user_id, style, reference_path, reference_name, analysis_json,
+    rate, pitch, speed, instructions, clone_voice_id, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(user_id) DO UPDATE SET
+    style = excluded.style,
+    reference_path = excluded.reference_path,
+    reference_name = excluded.reference_name,
+    analysis_json = excluded.analysis_json,
+    rate = excluded.rate,
+    pitch = excluded.pitch,
+    speed = excluded.speed,
+    instructions = excluded.instructions,
+    clone_voice_id = excluded.clone_voice_id,
+    updated_at = excluded.updated_at
+"""
+
+
+async def _elevenlabs_clone(name: str, path: Path) -> tuple[str, str]:
+    """Optional: clone the uploaded sample at ElevenLabs.
+
+    Returns ``(voice_id, error)``. A missing key, a plan limit or a network
+    error never blocks the local profile: Polza still reproduces the measured
+    pace and pitch, and the UI is told exactly what happened.
+    """
+    key = settings.elevenlabs_api_key
+    if not key:
+        return "", "ELEVENLABS_API_KEY не задан — клон не создан, манера подстроена локально"
+    try:
+        import httpx  # noqa: PLC0415 - optional network path
+
+        media = "audio/wav" if path.suffix.lower() == ".wav" else "audio/mpeg"
+        files = {"files": (path.name, path.read_bytes(), media)}
+        data = {
+            "name": (name or "AI.Voice reference")[:80],
+            "description": "AI.Voice live speaker reference",
+        }
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(60.0, connect=10.0, write=30.0)
+        ) as client:
+            response = await client.post(
+                "https://api.elevenlabs.io/v1/voices/add",
+                headers={"xi-api-key": key},
+                data=data,
+                files=files,
+            )
+        if response.status_code in (200, 201):
+            return str(response.json().get("voice_id") or ""), ""
+        return "", f"ElevenLabs HTTP {response.status_code}: {response.text[:160]}"
+    except Exception as exc:  # noqa: BLE001 - cloning is optional
+        log.warning("elevenlabs clone failed: %s", type(exc).__name__)
+        return "", f"ElevenLabs недоступен: {type(exc).__name__}"
+
+
+@router.get("/speaker-styles")
+async def speaker_styles(
+    user: dict | None = Depends(get_optional_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """Delivery presets + the saved reference profile of this operator."""
+    row = await _load_profile_row(db, user)
+    return {
+        "styles": speaker.style_catalog(speaker.profile_payload(row)),
+        "profile": speaker.profile_payload(row),
+        "default": speaker.DEFAULT_STYLE,
+        "auto_breath_default": True,
+        "elevenlabs_ready": tts.elevenlabs_ready(),
+        "engine": "polza openai/gpt-4o-mini-tts (verse / shimmer)",
+        "stress_examples": ["звонИт", "договОр", "квартАл", "облегчИть", "стОимость"],
+    }
+
+
+@router.post("/humanize-text")
+@limiter.limit("40/minute;400/hour")
+async def humanize_text(
+    request: Request,
+    payload: HumanizeRequest,
+    user: dict | None = Depends(get_optional_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """Rewrite a dry script into live narrator markup.
+
+    The rules engine always works (offline, no key); when Polza is available a
+    light chat model polishes the wording, and its answer is accepted only
+    after a strict fact/format check. The interface puts the result straight
+    back into the editable text field.
+    """
+    result = await speaker.humanize_text(
+        payload.text,
+        payload.style,
+        payload.lang,
+        use_llm=payload.use_llm,
+        auto_breath=payload.auto_breath,
+    )
+    log.info(
+        "humanize user=%s style=%s engine=%s chars=%s breaths=%s",
+        (user or {}).get("id", 0),
+        payload.style,
+        result.get("engine"),
+        result.get("chars"),
+        result.get("breaths"),
+    )
+    return {"ok": True, **result}
+
+
+@router.post("/speaker-style")
+@limiter.limit("60/minute")
+async def set_speaker_style(
+    request: Request,
+    payload: SpeakerStyleRequest,
+    user: dict = Depends(get_current_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """Persist the chosen delivery preset for this account."""
+    now = utcnow()
+    row = await _load_profile_row(db, user)
+    if row is None:
+        await execute(
+            db,
+            _PROFILE_UPSERT,
+            (user["id"], payload.style, "", "", "{}", "", "", 1.0, "", "", now),
+        )
+    else:
+        await execute(
+            db,
+            "UPDATE voice_profiles SET style = ?, updated_at = ? WHERE user_id = ?",
+            (payload.style, now, user["id"]),
+        )
+    row = await _load_profile_row(db, user)
+    return {"ok": True, "profile": speaker.profile_payload(row)}
+
+
+@router.post("/reference")
+@limiter.limit("6/hour")
+async def upload_reference(
+    request: Request,
+    file: UploadFile = File(...),
+    style: str = Form(default="clone", pattern=r"^(live|manager|clone)$"),
+    lang: str = Form(default="ru", pattern=r"^(ru|en)$"),
+    user: dict = Depends(get_current_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """Save a reference voice sample, measure it and tune the synthesizer.
+
+    Only a real audio file is accepted; the measurement uses stdlib ``wave``
+    (WAV) or ffmpeg (MP3), never a neural model, so the 512 MB Render limit is
+    safe. When ELEVENLABS_API_KEY is set the sample is also sent for cloning.
+    """
+    name = str(file.filename or "reference").strip()
+    suffix = Path(name).suffix.lower()
+    if suffix not in {".mp3", ".wav"}:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Поддерживаются только .mp3 и .wav",
+        )
+    if (file.content_type or "").lower() not in {
+        "audio/mpeg",
+        "audio/mp3",
+        "audio/wav",
+        "audio/x-wav",
+        "audio/wave",
+        "application/octet-stream",
+        "",
+    }:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Файл не похож на аудио"
+        )
+    data = await file.read(speaker.MAX_REFERENCE_BYTES + 1)
+    if len(data) > speaker.MAX_REFERENCE_BYTES:
+        raise HTTPException(
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            "Образец больше 8 МБ — загрузите короткий фрагмент 5–30 секунд",
+        )
+    if len(data) < 2048:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Файл пустой или слишком короткий")
+
+    folder = speaker.reference_dir(user["id"])
+    target = folder / f"reference{suffix}"
+    target.write_bytes(data)
+
+    try:
+        analysis = await asyncio.to_thread(speaker.analyze_reference, target)
+    except ValueError as exc:
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - analysis must never crash the API
+        log.warning("reference analysis failed: %s", type(exc).__name__)
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Не удалось проанализировать аудио — попробуйте WAV или короткий MP3",
+        ) from exc
+
+    profile = speaker.profile_from_analysis(analysis, style, lang)
+    clone_voice_id, clone_note = await _elevenlabs_clone(Path(name).stem, target)
+    await execute(
+        db,
+        _PROFILE_UPSERT,
+        (
+            user["id"],
+            profile["style"],
+            str(target),
+            name[:160],
+            json.dumps(analysis, ensure_ascii=False),
+            str(profile["rate"]),
+            str(profile["pitch"]),
+            float(profile["speed"]),
+            str(profile["instructions"]),
+            clone_voice_id,
+            utcnow(),
+        ),
+    )
+    row = await _load_profile_row(db, user)
+    return {
+        "ok": True,
+        "profile": speaker.profile_payload(row),
+        "analysis": analysis,
+        "elevenlabs": {
+            "ready": tts.elevenlabs_ready(),
+            "cloned": bool(clone_voice_id),
+            "voice_id": clone_voice_id,
+            "note": clone_note,
+        },
+        "message": (
+            f"Образец принят: темп ≈{analysis['tempo_wpm']} слов/мин, "
+            f"тон ≈{analysis['pitch_hz']} Гц. Диктор подстроен под манеру."
+        ),
+    }
+
+
+@router.get("/reference/audio")
+async def reference_audio(
+    user: dict = Depends(get_current_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """Play back the operator's own reference sample."""
+    row = await _load_profile_row(db, user)
+    path = Path(str((row or {}).get("reference_path") or ""))
+    if not row or not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Образец не загружен")
+    media = "audio/wav" if path.suffix.lower() == ".wav" else "audio/mpeg"
+    return FileResponse(path, media_type=media, filename=path.name)
+
+
+@router.delete("/reference")
+@limiter.limit("20/hour")
+async def delete_reference(
+    request: Request,
+    user: dict = Depends(get_current_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """Forget the uploaded sample and fall back to the live preset."""
+    row = await _load_profile_row(db, user)
+    if not row:
+        return {"ok": True, "profile": None}
+    saved = Path(str(row.get("reference_path") or ""))
+    if saved.is_file():
+        try:
+            saved.unlink()
+        except OSError:
+            pass
+    try:
+        saved.parent.rmdir()
+    except OSError:
+        pass
+    await execute(
+        db,
+        "UPDATE voice_profiles SET style = 'live', reference_path = '', "
+        "reference_name = '', analysis_json = '', rate = '', pitch = '', "
+        "speed = 1.0, instructions = '', clone_voice_id = '', updated_at = ? "
+        "WHERE user_id = ?",
+        (utcnow(), user["id"]),
+    )
+    row = await _load_profile_row(db, user)
+    return {"ok": True, "profile": speaker.profile_payload(row)}

@@ -7,7 +7,7 @@
  * Cache name carries the release tag: bump it on every UI/voice change so the
  * activate step deletes the previous cache and no stale JS can survive.
  */
-const CACHE = 'aivoice-v6.0.0-verse-tts';
+const CACHE = 'aivoice-v6.1.0-live-direction';
 const SHELL = [
   '/',
   '/config.js',

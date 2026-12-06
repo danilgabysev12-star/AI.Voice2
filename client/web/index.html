@@ -13,7 +13,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/assets/icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="/assets/styles.css?v=20261206-verse-tts">
+  <link rel="stylesheet" href="/assets/styles.css?v=20261206-live-direction">
 </head>
 <body>
   <a class="skip-link" href="#tab-calls">Перейти к пульту звонков</a>
@@ -189,6 +189,11 @@
             <label for="callOpening">Стартовая фраза / шаблон начала звонка</label>
             <div class="opening-presets" id="openingPresets" aria-label="Пресеты стартовой фразы"></div>
             <textarea id="callOpening" maxlength="400" rows="4" placeholder="С этой фразы агент начнёт звонок. Можно вписать свой текст."></textarea>
+            <div class="humanize-bar">
+              <button class="btn ghost sm" type="button" id="humanizeBtn">✨ Расставить живые интонации и ударения</button>
+              <label class="switch-label" for="autoBreathToggle"><input type="checkbox" id="autoBreathToggle" checked> Авторазметка дыхания перед озвучкой</label>
+            </div>
+            <p class="field-hint" id="humanizeNote">Живая разметка: паузы «...» для дыхания, ударения (звонИт, договОр, стОимость) и разговорные связки вместо канцелярита. Текст можно отредактировать перед озвучкой.</p>
           </div>
 
           <div class="field">
@@ -212,6 +217,30 @@
               </div>
             </div>
             <div class="voice-library" id="voiceLibrary" aria-label="Библиотека голосов"></div>
+            <div class="speaker-style" id="speakerStyle" aria-label="Подача диктора">
+              <span class="speaker-style-title">Подача диктора</span>
+              <div class="style-presets" id="stylePresets" role="group" aria-label="Пресеты живой разговорной речи">
+                <button type="button" class="style-btn is-active" data-style="live" aria-pressed="true">
+                  <strong>🎙 Живой разговорный</strong>
+                  <span>как в YouTube-роликах: тёплый темп, микропаузы, дружелюбная интонация</span>
+                </button>
+                <button type="button" class="style-btn" data-style="manager" aria-pressed="false">
+                  <strong>📞 Уверенный менеджер</strong>
+                  <span>телефонный звонок: чёткая дикция, спокойный деловой тон без пафоса</span>
+                </button>
+                <button type="button" class="style-btn" data-style="clone" aria-pressed="false">
+                  <strong>🎧 Клонированный образец диктора</strong>
+                  <span>подстраивает темп и тон под ваш загруженный образец голоса</span>
+                </button>
+              </div>
+              <div class="clone-upload hidden" id="cloneUpload">
+                <label class="btn ghost sm file-btn" for="voiceSampleFile">⬆ Загрузить образец диктора (.mp3 / .wav)</label>
+                <input id="voiceSampleFile" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" class="hidden">
+                <button class="btn ghost sm hidden" type="button" id="referencePlayBtn">▶ Послушать образец</button>
+                <button class="btn ghost sm hidden" type="button" id="referenceDeleteBtn">Удалить образец</button>
+                <p class="field-hint" id="voiceSampleNote">Короткий фрагмент 5–30 секунд: сервер измерит темп и высоту тона и подстроит диктора. Нейросети на сервере не используются.</p>
+              </div>
+            </div>
             <div class="voice-test">
               <button class="btn ghost sm" type="button" id="voicePreviewBtn">▶ Послушать голос</button>
               <button class="btn ghost sm" type="button" id="voiceTestBtn">🔊 Прослушать голос</button>
@@ -917,8 +946,8 @@
   <noscript><div class="noscript">Для работы AI.Voice нужен JavaScript. Включите его в настройках браузера.</div></noscript>
 
   <script src="/config.js?v=20261206-verse-tts" defer></script>
-  <script src="/assets/i18n-extra.js?v=20261206-verse-tts" defer></script>
+  <script src="/assets/i18n-extra.js?v=20261206-live-direction" defer></script>
   <script src="/assets/qr.js?v=20261206-verse-tts" defer></script>
-  <script src="/assets/app.js?v=20261206-verse-tts" defer></script>
+  <script src="/assets/app.js?v=20261206-live-direction" defer></script>
 </body>
 </html>

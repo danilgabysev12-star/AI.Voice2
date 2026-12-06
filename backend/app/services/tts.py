@@ -222,6 +222,9 @@ def elevenlabs_voice_id(preset: dict[str, str] | None = None) -> str:
 
     Both languages resolve to Adam (male) / Charlotte (female).
     """
+    requested = str((preset or {}).get("elevenlabs_voice_id") or "").strip()
+    if requested:
+        return requested
     if ELEVENLABS_VOICE_OVERRIDE:
         return ELEVENLABS_VOICE_OVERRIDE
     gender = "female" if str((preset or {}).get("gender") or "male") == "female" else "male"
@@ -427,7 +430,12 @@ async def _polza_tts_speech(text: str, preset: dict[str, str], lang: str) -> byt
         "input": _polza_speech_text(text, lang),
         "voice": voice,
         "response_format": "mp3",
-        "instructions": POLZA_TTS_INSTRUCTIONS[lang],
+        # gpt-4o-mini-tts keeps its natural 1.0x pacing; the style preset is
+        # expressed through `instructions`, not through a synthetic speed-up.
+        "speed": 1.0,
+        "instructions": str(
+            (preset or {}).get("instructions") or POLZA_TTS_INSTRUCTIONS[lang]
+        ),
     }
     headers = {
         "Authorization": f"Bearer {key}",
@@ -997,6 +1005,9 @@ async def synthesize_speech(
     rate: str | int | float | None = None,
     pitch: str | int | float | None = None,
     fresh: bool = False,
+    style: str | None = None,
+    profile: dict | None = None,
+    auto_breath: bool = False,
 ) -> tuple[bytes, dict[str, str]]:
     """THE single TTS entrypoint for every audio endpoint of the product.
 
@@ -1029,6 +1040,9 @@ async def synthesize_speech(
         lang=wanted,
         speed=speed,
         fresh=fresh,
+        style=style,
+        profile=profile,
+        auto_breath=auto_breath,
     )
 
 
@@ -1390,12 +1404,13 @@ async def _russian_speech(text: str, preset: dict[str, str]) -> tuple[bytes, str
     if edge_tts is None:
         raise TtsUnavailable("edge-tts не установлен на сервере")
     edge_voice = _ru_edge_voice(preset)
+    edge_rate = str(preset.get("rate") or RU_RATE)
     try:
-        mp3 = await _edge_speech_rate(text, edge_voice, RU_RATE)
+        mp3 = await _edge_speech_rate(text, edge_voice, edge_rate)
     except Exception as exc:  # noqa: BLE001 - no Russian engine left
         log.warning("ru edge-tts failed (%s), no Russian voice available", type(exc).__name__)
         raise TtsUnavailable("Русский голос временно недоступен") from exc
-    log.info("ru edge-tts voice=%s rate=%s chars=%s", edge_voice, RU_RATE, len(text))
+    log.info("ru edge-tts voice=%s rate=%s chars=%s", edge_voice, edge_rate, len(text))
     return mp3, "audio/mpeg", "edge-tts"
 
 
@@ -1446,25 +1461,58 @@ async def synthesize(
     lang: str = "ru",
     speed: float | None = None,
     fresh: bool = False,
+    style: str | None = None,
+    profile: dict | None = None,
+    auto_breath: bool = False,
 ) -> tuple[bytes, dict[str, str]]:
     """Return (audio bytes, meta). Raises TtsUnavailable / TtsInputError."""
     preset = resolve_voice(voice, lang)
     wanted = "en" if str(preset.get("lang") or "ru").startswith("en") else "ru"
-    base_text = prepare_speech_text(clean_text(text), wanted) or clean_text(text)
+    direction: dict[str, object] | None = None
+    if style or profile:
+        from . import speaker  # noqa: PLC0415 - keep module import graph acyclic
+
+        direction = speaker.style_settings(
+            style or str((profile or {}).get("style") or ""),
+            wanted,
+            profile,
+        )
+        preset = {
+            **preset,
+            "instructions": str(direction.get("instructions") or ""),
+            "style": str(direction.get("key") or ""),
+            "elevenlabs_voice_id": str((profile or {}).get("clone_voice_id") or ""),
+        }
+    raw_text = clean_text(text)
+    if auto_breath:
+        from . import speaker  # noqa: PLC0415
+
+        raw_text, _ = speaker.add_breath_pauses(raw_text, wanted)
+    base_text = prepare_speech_text(raw_text, wanted) or raw_text
     # Russian always passes the speech normalizer: money/percent/brands become
     # Russian words, emoji and symbols disappear, no accent slip is possible.
     spoken = normalize_ru_speech(base_text) if wanted == "ru" else base_text
     if not spoken.strip(" .,;:!?"):
         raise TtsInputError("Пустой текст для озвучки")
+    style_rate = str((direction or {}).get("rate") or "")
+    style_pitch = str((direction or {}).get("pitch") or "")
     if wanted == "ru":
-        rate_value = RU_RATE
-        pitch_value = "+0Hz"
+        rate_value = _percent(rate or style_rate or None, RU_RATE, -30, 60)
+        pitch_value = _hz(pitch or style_pitch or None, "+0Hz")
     else:
-        rate_value = _percent(rate, preset["rate"], -30, 60)
-        pitch_value = _hz(pitch, preset["pitch"])
+        rate_value = _percent(rate or style_rate or None, preset["rate"], -30, 60)
+        pitch_value = _hz(pitch or style_pitch or None, preset["pitch"])
+    preset = {**preset, "rate": rate_value, "pitch": pitch_value}
     speed_value = max(
         MIN_SPEED,
-        min(MAX_SPEED, float(speed or (EN_SPEED if wanted == "en" else DEFAULT_SPEED))),
+        min(
+            MAX_SPEED,
+            float(
+                speed
+                or (direction or {}).get("speed")
+                or (EN_SPEED if wanted == "en" else DEFAULT_SPEED)
+            ),
+        ),
     )
 
     # A Polza key, an ElevenLabs key or a keyless edge-only host must never
@@ -1472,7 +1520,7 @@ async def synthesize(
     if polza_tts_ready():
         engine_tag = POLZA_TTS_ENGINE_TAG
     elif wanted == "ru":
-        engine_tag = f"edge-tts:{_ru_edge_voice(preset)}:{RU_RATE}"
+        engine_tag = f"edge-tts:{_ru_edge_voice(preset)}:{rate_value}"
     else:
         engine_tag = ELEVENLABS_ENGINE_TAG if elevenlabs_ready() else "reserve"
     cache_key = (
@@ -1482,6 +1530,7 @@ async def synthesize(
         f"{speed_value:.2f}",
         # A new engine/model must never be served audio from the previous one.
         f"engine:{engine_tag}",
+        f"style:{preset.get('style', '')}|rate:{rate_value}|pitch:{pitch_value}",
         spoken,
     )
     cached = None if fresh else _cache_get(cache_key)
@@ -1497,6 +1546,7 @@ async def synthesize(
             "provider": cached_provider,
             "model": cached_model,
             "polza_voice": _polza_voice_for(preset) if cached_provider == "polza" else "",
+            "style": str(preset.get("style") or ""),
             "mime": mime,
         }
 
@@ -1523,6 +1573,7 @@ async def synthesize(
         "provider": provider,
         "model": model,
         "polza_voice": _polza_voice_for(preset) if provider == "polza" else "",
+        "style": str(preset.get("style") or ""),
         "mime": mime,
     }
 
