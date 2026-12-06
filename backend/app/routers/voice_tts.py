@@ -91,32 +91,37 @@ def _provider_headers(meta: dict[str, str]) -> dict[str, str]:
     return headers
 
 
-async def _synthesize(text: str, voice: str | None, rate, pitch, lang: str = "ru", speed: float = 1.12) -> Response:
-    strict_polza = tts.polza_tts_ready()
+async def _synthesize(
+    text: str,
+    voice: str | None,
+    rate=None,
+    pitch=None,
+    lang: str = "ru",
+    speed: float = 1.12,
+) -> Response:
+    """One audio response for every route: central `synthesize_speech`.
+
+    `voice` may be a catalog key (`eugene`, `xenia`, ...) or `male` / `female`.
+    Polza.ai `openai/gpt-4o-mini-tts` answers first; edge-tts is only used
+    after a real failure, which is already logged by the service.
+    """
     try:
-        if strict_polza:
-            # POLZA_API_KEY is set: never hide a Polza failure behind edge-tts.
-            audio, meta = await tts.synthesize_polza(
-                text, voice=voice, lang=lang, speed=speed
-            )
-        else:
-            audio, meta = await tts.synthesize_speech(
-                text, voice=voice, rate=rate, pitch=pitch, lang=lang, speed=speed
-            )
+        audio, meta = await tts.synthesize_speech(
+            text, voice, lang, speed, rate=rate, pitch=pitch
+        )
     except tts.TtsInputError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     except tts.TtsUnavailable as exc:
         log.warning("tts unavailable: %s", exc)
-        if strict_polza:
+        if tts.polza_tts_ready():
             detail = (
-                "Polza.ai не отдал живой голос openai/gpt-4o-mini-tts. "
+                "Polza.ai не отдал живой голос openai/gpt-4o-mini-tts, "
+                "резервный edge-tts тоже недоступен. "
                 f"Причина: {exc}"
             )
-            raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail) from exc
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "Нейроголос временно недоступен. Попробуйте через минуту.",
-        ) from exc
+        else:
+            detail = "Нейроголос временно недоступен. Попробуйте через минуту."
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail) from exc
     headers = {
         "Cache-Control": "no-store",
         "X-Voice": meta["voice"],
@@ -182,9 +187,9 @@ async def preview_voice(
     except tts.TtsUnavailable as exc:
         if tts.polza_tts_ready():
             raise HTTPException(
-                status.HTTP_502_BAD_GATEWAY,
-                "Polza.ai не отдал живой голос openai/gpt-4o-mini-tts. "
-                f"Причина: {exc}",
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "Polza.ai не отдал живой голос openai/gpt-4o-mini-tts, "
+                f"резервный edge-tts тоже недоступен. Причина: {exc}",
             ) from exc
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,

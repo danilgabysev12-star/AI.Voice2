@@ -247,13 +247,11 @@ POLZA_TTS_VOICES: dict[str, str] = {
 }
 POLZA_TTS_INSTRUCTIONS: dict[str, str] = {
     "ru": (
-        "Говори как живой, спокойный и дружелюбный менеджер российской веб-студии "
-        "по телефону. Чёткие русские ударения, естественные паузы и живая интонация."
+        "Говори на чистом русском языке с правильными ударениями, как живой "
+        "дружелюбный менеджер веб-студии по телефону, с естественными "
+        "интонациями и паузами, без акцента."
     ),
-    "en": (
-        "Speak naturally like a friendly, confident web studio manager on a "
-        "phone call with natural pacing."
-    ),
+    "en": "Speak naturally like a friendly web studio manager on a phone call.",
 }
 POLZA_TTS_TIMEOUT = float(settings.polza_tts_timeout or 35)
 # Bumped with the engine: a phrase rendered by edge-tts must not be served
@@ -308,16 +306,37 @@ def _polza_speech_text(text: str, lang: str) -> str:
     return value.strip()
 
 
+# Every base64 envelope Polza.ai / OpenAI-compatible speech endpoints are known
+# to answer with: {"audio": "..."}, {"data": [{"b64_json": "..."}]},
+# {"audio_base64": "..."} or a plain {"base64": "..."} string.
+_POLZA_B64_KEYS: tuple[str, ...] = (
+    "audio",
+    "b64_json",
+    "audio_base64",
+    "base64",
+    "audioContent",
+    "audio_content",
+)
+_POLZA_NESTED_KEYS: tuple[str, ...] = ("data", "result", "output", "response", "choices")
+
+
 def _extract_audio_b64(data: object) -> str:
-    """Find the base64 audio string in common Polza JSON envelopes."""
+    """Find the base64 audio string in common Polza JSON envelopes.
+
+    Handles the flat form `{"audio": "<base64>"}` and the OpenAI-style
+    `{"data": [{"b64_json": "<base64>"}]}` (also nested `result`/`output`),
+    which is what the audio/speech endpoint actually returns in practice.
+    """
     if isinstance(data, dict):
-        audio = data.get("audio")
-        if isinstance(audio, str) and audio.strip():
-            return audio.strip()
-        for key in ("data", "result", "output"):
-            found = _extract_audio_b64(data.get(key))
-            if found:
-                return found
+        for key in _POLZA_B64_KEYS:
+            value = data.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        for key in _POLZA_NESTED_KEYS:
+            if key in data:
+                found = _extract_audio_b64(data.get(key))
+                if found:
+                    return found
     elif isinstance(data, list):
         for item in data:
             found = _extract_audio_b64(item)
@@ -906,14 +925,71 @@ def _hz(raw: str | int | float | None, default: str, low: int = -40, high: int =
     return f"{value:+.0f}Hz"
 
 
-async def synthesize_speech(text: str, **kwargs) -> tuple[bytes, dict[str, str]]:
-    """Single entrypoint for every call line and the voice test button.
+# --------------------------------------------------------------------------- #
+# Central TTS entrypoint: every audio route of the product ends up here
+# --------------------------------------------------------------------------- #
+_GENDER_VOICE_KEYS: dict[str, dict[str, str]] = {
+    "ru": {"male": "eugene", "female": "xenia"},
+    "en": {"male": "am_michael", "female": "af_heart"},
+}
+_MALE_TOKENS = {"male", "m", "man", "men", "мужской", "муж", "мужчина"}
+_FEMALE_TOKENS = {"female", "f", "woman", "women", "женский", "жен", "женщина"}
 
-    Russian phrases go through `normalize_ru_speech` inside `synthesize`, so
-    money, percent, brands and emoji are spoken as natural Russian words.
-    English phrases are handed to ElevenLabs untouched.
+
+def voice_key_from_gender(value: str | None, lang: str = "ru") -> str | None:
+    """Map `male` / `female` (also RU words) to a catalog voice key."""
+    token = str(value or "").strip().lower()
+    pool = _GENDER_VOICE_KEYS["en" if str(lang or "ru").lower().startswith("en") else "ru"]
+    if token in _MALE_TOKENS:
+        return pool["male"]
+    if token in _FEMALE_TOKENS:
+        return pool["female"]
+    return None
+
+
+async def synthesize_speech(
+    text: str,
+    voice_gender: str | None = None,
+    lang: str = "ru",
+    speed: float | None = None,
+    *,
+    voice: str | None = None,
+    rate: str | int | float | None = None,
+    pitch: str | int | float | None = None,
+    fresh: bool = False,
+) -> tuple[bytes, dict[str, str]]:
+    """THE single TTS entrypoint for every audio endpoint of the product.
+
+    `/api/voice/tts`, `/api/tts`, `/api/voice/preview/{voice_key}`,
+    `/api/voice/preview`, `/api/tts/preview` and therefore every call and chat
+    line in the web / Windows / Android builds all land here.
+
+    `voice_gender` accepts `male` / `female` (also Russian words, also a
+    catalog voice key such as `eugene` / `xenia`); an empty value keeps the
+    default voice for the language.
+
+    Polza.ai `openai/gpt-4o-mini-tts` (`ash` for male, `coral` for female) is
+    tried first; only a real failure (missing key, network, HTTP, empty or
+    malformed payload) is logged and degraded to the free edge-tts reserve.
+
+    `fresh=True` (voice previews) bypasses the in-memory render cache, so every
+    click really asks the engine again, exactly as the UI promises.
     """
-    return await synthesize(text, **kwargs)
+    wanted = "en" if str(lang or "ru").lower().startswith("en") else "ru"
+    raw = voice if voice is not None else voice_gender
+    if raw is None or not str(raw).strip():
+        chosen: str | None = None
+    else:
+        chosen = voice_key_from_gender(str(raw), wanted) or str(raw).strip()
+    return await synthesize(
+        text,
+        voice=chosen,
+        rate=rate,
+        pitch=pitch,
+        lang=wanted,
+        speed=speed,
+        fresh=fresh,
+    )
 
 
 async def synthesize_polza(
@@ -923,12 +999,11 @@ async def synthesize_polza(
     lang: str = "ru",
     speed: float | None = None,
 ) -> tuple[bytes, dict[str, str]]:
-    """Strict Polza.ai-only synthesis: no silent fallback to edge-tts.
+    """Strict Polza.ai-only synthesis: no fallback to edge-tts.
 
-    The public `/api/voice/tts` route uses this whenever POLZA_API_KEY is set,
-    so the listener always gets the live `openai/gpt-4o-mini-tts` stream. Any
-    failure raises TtsUnavailable and the router answers with a JSON error
-    instead of quietly switching engines.
+    Kept for diagnostics and admin tooling. The public audio routes all use
+    `synthesize_speech`, which tries Polza.ai first and only degrades to
+    edge-tts after a real, logged failure.
     """
     if not polza_tts_ready():
         raise TtsUnavailable("POLZA_API_KEY не задан")
@@ -1329,6 +1404,7 @@ async def synthesize(
     pitch: str | int | float | None = None,
     lang: str = "ru",
     speed: float | None = None,
+    fresh: bool = False,
 ) -> tuple[bytes, dict[str, str]]:
     """Return (audio bytes, meta). Raises TtsUnavailable / TtsInputError."""
     preset = resolve_voice(voice, lang)
@@ -1367,7 +1443,7 @@ async def synthesize(
         f"engine:{engine_tag}",
         spoken,
     )
-    cached = _cache_get(cache_key)
+    cached = None if fresh else _cache_get(cache_key)
     if cached is not None:
         audio, mime, cached_provider, cached_model = cached
         return audio, {
@@ -1393,7 +1469,8 @@ async def synthesize(
         audio, mime, provider = await _russian_speech(spoken, preset)
         model = POLZA_TTS_MODEL if provider == "polza" else _ru_edge_voice(preset)
 
-    _cache_put(cache_key, audio, mime, provider, model)
+    if not fresh:
+        _cache_put(cache_key, audio, mime, provider, model)
     return audio, {
         "voice": preset.get("id", ""),
         "voice_key": preset["key"],
@@ -1451,15 +1528,9 @@ async def preview_voice(
     )
     custom_text = str(text or "").strip()[:MAX_TEXT]
     text = custom_text or str(entry.get("preview_text") or "").strip() or fallback_text
-    if polza_tts_ready():
-        # Strict mode: the preview must be the live Polza stream, never edge-tts.
-        audio, meta = await synthesize_polza(
-            text, voice=key, lang=wanted, speed=speed_value
-        )
-    else:
-        audio, meta = await synthesize_speech(
-            text, voice=key, lang=wanted, speed=speed_value
-        )
+    # Every preview goes through the same central engine as the live lines:
+    # Polza.ai gpt-4o-mini-tts first, edge-tts only on a real failure.
+    audio, meta = await synthesize_speech(text, key, wanted, speed_value, fresh=True)
     meta = {**meta, "cached": "0"}
     return audio, meta
 
