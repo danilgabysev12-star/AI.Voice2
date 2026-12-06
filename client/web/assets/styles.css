@@ -113,6 +113,14 @@ img, svg, iframe { max-width: 100%; }
   line-height: 1; text-transform: uppercase; white-space: nowrap;
   box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.08), 0 4px 14px rgba(34, 211, 238, 0.14);
 }
+.model-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 2px 7px; margin-left: 3px; border-radius: 999px;
+  border: 1px solid rgba(99, 102, 241, 0.4);
+  background: rgba(99, 102, 241, 0.12);
+  color: #c7d2fe; font-size: 9px; font-weight: 700; letter-spacing: 0.04em;
+  line-height: 1.2; white-space: nowrap;
+}
 .nav-links { display: none; align-items: center; gap: 24px; margin-left: 14px; }
 .nav-links a { color: var(--muted); font-size: 13px; font-weight: 500; transition: color 0.18s; }
 .nav-links a:hover { color: var(--text); }
@@ -889,6 +897,7 @@ section[id] { scroll-margin-top: 86px; }
 @media (max-width: 559px) {
   html, body { overflow-x: hidden; }
   .header-actions .btn.ghost { display: none; }
+  .model-badge { display: none; }
   .app-tabs { display: none; }
   .mobile-nav { display: flex; }
   .hero { grid-template-columns: 1fr; gap: 18px; }
@@ -1022,7 +1031,7 @@ section[id] { scroll-margin-top: 86px; }
 /* =====================================================================
    AI.Voice 3.0 — tabbed workspace, multi-line console, reports, VIP
    ===================================================================== */
-.app-tabs { display: none; align-items: center; gap: 4px; margin-left: 10px; }
+.app-tabs { display: none; align-items: center; gap: 4px; margin-left: 10px; flex: 1; min-width: 0; }
 .tab-btn {
   border: 1px solid transparent; background: transparent; color: var(--muted);
   font-size: 12.5px; font-weight: 600; padding: 8px 11px; border-radius: 9px; white-space: nowrap;
@@ -1234,8 +1243,32 @@ section[id] { scroll-margin-top: 86px; }
 .password-reveal code { font-family: var(--mono); font-size: clamp(15px, 4vw, 20px); color: #c7d2fe; letter-spacing: .04em; }
 
 /* ===================== AI.Voice final pages ===================== */
-.app-tabs { overflow-x: auto; scrollbar-width: none; }
+.app-tabs { overflow-x: auto; scrollbar-width: none; flex-shrink: 1; }
 .app-tabs::-webkit-scrollbar { display: none; }
+
+/* compact tabs for medium screens (1090–1366 px) prevents "Активные з..." truncation */
+@media (min-width: 900px) and (max-width: 1366px) {
+  .site-header { gap: 8px; padding: 0 12px; }
+  .tab-btn { font-size: 11.5px; padding: 6px 8px; }
+  .header-actions { gap: 5px; }
+  .header-actions .btn.ghost { padding: 5px 8px; font-size: 11px; }
+  .lang-btn { font-size: 10px; padding: 4px 6px; }
+  .brand-text em { font-size: 8px; }
+  .beta-badge { font-size: 8px; padding: 2px 6px; }
+  .brand-mark { width: 28px; height: 28px; }
+  .brand-text strong { font-size: 14px; }
+  .user-chip-btn { padding: 2px 6px 2px 2px; gap: 4px; }
+  .user-name { max-width: 72px; font-size: 11px; }
+  .avatar { width: 24px; height: 24px; font-size: 10px; }
+}
+@media (min-width: 1090px) and (max-width: 1366px) {
+  .tab-btn { font-size: 12px; padding: 6px 9px; }
+  .app-tabs { gap: 3px; }
+}
+@media (max-width: 1089px) and (min-width: 900px) {
+  .tab-btn { font-size: 11px; padding: 5px 7px; }
+  .app-tabs { gap: 2px; margin-left: 6px; }
+}
 .line-status.takeover { color: #fca5a5; border-color: rgba(248,113,113,.45); background: rgba(248,113,113,.1); }
 
 /* account */
