@@ -2004,6 +2004,30 @@
     const status = $('#voiceTestNote');
     if (button) setBusy(button, true, '…');
     setVoiceTestState(false);
+
+    // If a voice preset is selected, play the static WAV directly (instant)
+    const sel = state.speaker.selectedVoice;
+    if (sel) {
+      const [lang, gender] = sel.split('_');
+      const presetUrl = `${API || window.location.origin}/api/voice/presets/${lang}_${gender}.wav`;
+      try {
+        const audio = new Audio(presetUrl);
+        audio.volume = 1;
+        audio.onended = () => setVoiceTestState(false);
+        audio.onerror = () => {
+          setVoiceTestState(false);
+          if (status) status.textContent = 'Ошибка воспроизведения пресета';
+        };
+        setVoiceTestState(true);
+        await audio.play();
+        if (status) status.textContent = '▶ Играет встроенный образец диктора (мгновенно)';
+        if (button) setBusy(button, false);
+        return;
+      } catch (_) {
+        // Fall through to TTS generation if static fails
+      }
+    }
+
     let objectUrl = '';
     try {
       if (status) {
@@ -2251,6 +2275,29 @@
       $('#voiceTestNote').textContent = 'Озвучка остановлена.';
       return;
     }
+
+    // If a voice preset is selected, play the static WAV directly (instant)
+    const sel = state.speaker.selectedVoice;
+    if (sel) {
+      const [lang, gender] = sel.split('_');
+      const presetUrl = `${API || window.location.origin}/api/voice/presets/${lang}_${gender}.wav`;
+      try {
+        const audio = new Audio(presetUrl);
+        audio.volume = 1;
+        audio.onended = () => setVoiceTestState(false);
+        audio.onerror = () => {
+          setVoiceTestState(false);
+          $('#voiceTestNote').textContent = 'Ошибка воспроизведения пресета';
+        };
+        setVoiceTestState(true);
+        await audio.play();
+        $('#voiceTestNote').textContent = '▶ Играет встроенный образец диктора (мгновенно)';
+        return;
+      } catch (_) {
+        // Fall through to TTS generation
+      }
+    }
+
     readVoiceControls();
     $('#voiceTestNote').textContent = state.lang === 'en'
       ? 'Generating live voice…'
