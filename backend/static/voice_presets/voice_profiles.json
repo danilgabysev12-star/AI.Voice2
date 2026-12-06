@@ -1,0 +1,207 @@
+{
+  "alexey": {
+    "id": "alexey",
+    "file": "ru_male_alexey.wav",
+    "lang": "ru",
+    "gender": "male",
+    "analysis": {
+      "duration_sec": 5.86,
+      "sample_rate": 24000,
+      "decoder": "wave",
+      "speech_ratio": 0.542,
+      "syllables_per_sec": 6.64,
+      "tempo_wpm": 181,
+      "pitch_hz": 125,
+      "voiced_frames": 211,
+      "frames": 389,
+      "rate": "+15%",
+      "pitch": "-5Hz",
+      "speed": 0.92
+    },
+    "profile": {
+      "style": "clone",
+      "rate": "+15%",
+      "pitch": "-5Hz",
+      "speed": 0.92,
+      "instructions": "Манеры образца диктора: темп речи образца ≈181 слов/мин (подвижный); средняя высота тона ≈125 Гц; длительность образца 5.9 с. Повтори этот темп и эту высоту тона, не копируя слова образца.",
+      "analysis": {
+        "duration_sec": 5.86,
+        "sample_rate": 24000,
+        "decoder": "wave",
+        "speech_ratio": 0.542,
+        "syllables_per_sec": 6.64,
+        "tempo_wpm": 181,
+        "pitch_hz": 125,
+        "voiced_frames": 211,
+        "frames": 389,
+        "rate": "+15%",
+        "pitch": "-5Hz",
+        "speed": 0.92
+      }
+    }
+  },
+  "dmitry": {
+    "id": "dmitry",
+    "file": "ru_bariton_dmitry.wav",
+    "lang": "ru",
+    "gender": "male",
+    "analysis": {
+      "duration_sec": 5.86,
+      "sample_rate": 24000,
+      "decoder": "wave",
+      "speech_ratio": 0.542,
+      "syllables_per_sec": 6.64,
+      "tempo_wpm": 181,
+      "pitch_hz": 125,
+      "voiced_frames": 211,
+      "frames": 389,
+      "rate": "+15%",
+      "pitch": "-5Hz",
+      "speed": 0.92
+    },
+    "profile": {
+      "style": "clone",
+      "rate": "+15%",
+      "pitch": "-5Hz",
+      "speed": 0.92,
+      "instructions": "Манеры образца диктора: темп речи образца ≈181 слов/мин (подвижный); средняя высота тона ≈125 Гц; длительность образца 5.9 с. Повтори этот темп и эту высоту тона, не копируя слова образца.",
+      "analysis": {
+        "duration_sec": 5.86,
+        "sample_rate": 24000,
+        "decoder": "wave",
+        "speech_ratio": 0.542,
+        "syllables_per_sec": 6.64,
+        "tempo_wpm": 181,
+        "pitch_hz": 125,
+        "voiced_frames": 211,
+        "frames": 389,
+        "rate": "+15%",
+        "pitch": "-5Hz",
+        "speed": 0.92
+      }
+    }
+  },
+  "anna": {
+    "id": "anna",
+    "file": "ru_female_anna.wav",
+    "lang": "ru",
+    "gender": "female",
+    "analysis": {
+      "duration_sec": 8.42,
+      "sample_rate": 24000,
+      "decoder": "wave",
+      "speech_ratio": 0.514,
+      "syllables_per_sec": 6.02,
+      "tempo_wpm": 164,
+      "pitch_hz": 229,
+      "voiced_frames": 288,
+      "frames": 560,
+      "rate": "+9%",
+      "pitch": "+8Hz",
+      "speed": 0.92
+    },
+    "profile": {
+      "style": "clone",
+      "rate": "+9%",
+      "pitch": "+8Hz",
+      "speed": 0.92,
+      "instructions": "Манеры образца диктора: темп речи образца ≈164 слов/мин (средний); средняя высота тона ≈229 Гц; длительность образца 8.4 с. Повтори этот темп и эту высоту тона, не копируя слова образца.",
+      "analysis": {
+        "duration_sec": 8.42,
+        "sample_rate": 24000,
+        "decoder": "wave",
+        "speech_ratio": 0.514,
+        "syllables_per_sec": 6.02,
+        "tempo_wpm": 164,
+        "pitch_hz": 229,
+        "voiced_frames": 288,
+        "frames": 560,
+        "rate": "+9%",
+        "pitch": "+8Hz",
+        "speed": 0.92
+      }
+    }
+  },
+  "elena": {
+    "id": "elena",
+    "file": "ru_female_elena.wav",
+    "lang": "ru",
+    "gender": "female",
+    "analysis": {
+      "duration_sec": 8.42,
+      "sample_rate": 24000,
+      "decoder": "wave",
+      "speech_ratio": 0.514,
+      "syllables_per_sec": 6.02,
+      "tempo_wpm": 164,
+      "pitch_hz": 229,
+      "voiced_frames": 288,
+      "frames": 560,
+      "rate": "+9%",
+      "pitch": "+8Hz",
+      "speed": 0.92
+    },
+    "profile": {
+      "style": "clone",
+      "rate": "+9%",
+      "pitch": "+8Hz",
+      "speed": 0.92,
+      "instructions": "Манеры образца диктора: темп речи образца ≈164 слов/мин (средний); средняя высота тона ≈229 Гц; длительность образца 8.4 с. Повтори этот темп и эту высоту тона, не копируя слова образца.",
+      "analysis": {
+        "duration_sec": 8.42,
+        "sample_rate": 24000,
+        "decoder": "wave",
+        "speech_ratio": 0.514,
+        "syllables_per_sec": 6.02,
+        "tempo_wpm": 164,
+        "pitch_hz": 229,
+        "voiced_frames": 288,
+        "frames": 560,
+        "rate": "+9%",
+        "pitch": "+8Hz",
+        "speed": 0.92
+      }
+    }
+  },
+  "oliver": {
+    "id": "oliver",
+    "file": "en_male_oliver.wav",
+    "lang": "en",
+    "gender": "male",
+    "analysis": {
+      "duration_sec": 7.34,
+      "sample_rate": 24000,
+      "decoder": "wave",
+      "speech_ratio": 0.463,
+      "syllables_per_sec": 5.01,
+      "tempo_wpm": 137,
+      "pitch_hz": 116,
+      "voiced_frames": 226,
+      "frames": 488,
+      "rate": "-9%",
+      "pitch": "-6Hz",
+      "speed": 1.1
+    },
+    "profile": {
+      "style": "clone",
+      "rate": "-9%",
+      "pitch": "-6Hz",
+      "speed": 1.1,
+      "instructions": "Манеры образца диктора: темп речи образца ≈137 слов/мин (средний); средняя высота тона ≈116 Гц; длительность образца 7.3 с. Повтори этот темп и эту высоту тона, не копируя слова образца.",
+      "analysis": {
+        "duration_sec": 7.34,
+        "sample_rate": 24000,
+        "decoder": "wave",
+        "speech_ratio": 0.463,
+        "syllables_per_sec": 5.01,
+        "tempo_wpm": 137,
+        "pitch_hz": 116,
+        "voiced_frames": 226,
+        "frames": 488,
+        "rate": "-9%",
+        "pitch": "-6Hz",
+        "speed": 1.1
+      }
+    }
+  }
+}

@@ -1,15 +1,71 @@
 {
-  "version": 4,
-  "provider": "local",
-  "model": "silero-v4-ru + kokoro-onnx-en",
-  "updated_at": "2026-12-04",
+  "version": 5,
+  "provider": "polza",
+  "model": "openai/gpt-4o-mini-tts",
+  "updated_at": "2026-12-06",
   "default": {
-    "ru": "eugene",
-    "en": "am_michael"
+    "ru": "alexey",
+    "en": "oliver"
   },
-  "speed": 1.12,
+  "speed": 1.0,
   "pause_trim_ms": 0,
   "ru": [
+    {
+      "key": "alexey",
+      "title": "Алексей",
+      "description": "Клонированный мужской, живой разговорный — холодные звонки и продажи",
+      "gender": "male",
+      "lang": "ru",
+      "provider": "polza-clone",
+      "tags": ["polza", "ru", "male", "clone"],
+      "default": true,
+      "preview_text": "Здравствуйте! Это AI.Voice. Удобно две минуты?",
+      "ref_file": "ru_male_alexey.wav",
+      "tempo_wpm": 181,
+      "pitch_hz": 125
+    },
+    {
+      "key": "dmitry",
+      "title": "Дмитрий",
+      "description": "Клонированный мужской, уверенный баритон — деловые звонки",
+      "gender": "male",
+      "lang": "ru",
+      "provider": "polza-clone",
+      "tags": ["polza", "ru", "male", "clone"],
+      "default": false,
+      "preview_text": "Добрый день. Это AI.Voice. У вас есть минута?",
+      "ref_file": "ru_bariton_dmitry.wav",
+      "tempo_wpm": 181,
+      "pitch_hz": 125
+    },
+    {
+      "key": "anna",
+      "title": "Анна",
+      "description": "Клонированный женский, мягкий и тёплый — входящие звонки и сервис",
+      "gender": "female",
+      "lang": "ru",
+      "provider": "polza-clone",
+      "tags": ["polza", "ru", "female", "clone"],
+      "default": false,
+      "preview_text": "Здравствуйте! Вас приветствует AI.Voice. Чем могу помочь?",
+      "ref_file": "ru_female_anna.wav",
+      "tempo_wpm": 164,
+      "pitch_hz": 229
+    },
+    {
+      "key": "elena",
+      "title": "Елена",
+      "description": "Клонированный женский, деловой — продажи и переговоры",
+      "gender": "female",
+      "lang": "ru",
+      "provider": "polza-clone",
+      "tags": ["polza", "ru", "female", "clone"],
+      "default": false,
+      "preview_text": "Добрый день! AI.Voice на связи. Удобно сейчас поговорить?",
+      "ref_file": "ru_female_elena.wav",
+      "tempo_wpm": 164,
+      "pitch_hz": 229
+    },
     {
       "key": "eugene",
       "title": "Евгений",
@@ -17,11 +73,7 @@
       "gender": "male",
       "lang": "ru",
       "provider": "silero",
-      "tags": [
-        "silero",
-        "ru",
-        "male"
-      ],
+      "tags": ["silero", "ru", "male"],
       "default": false,
       "preview_text": "Здравствуйте! Это AI.Voice. Удобно две минуты?"
     },
@@ -32,28 +84,34 @@
       "gender": "female",
       "lang": "ru",
       "provider": "silero",
-      "tags": [
-        "silero",
-        "ru",
-        "female"
-      ],
+      "tags": ["silero", "ru", "female"],
       "default": false,
       "preview_text": "Здравствуйте! Это AI.Voice. Удобно две минуты?"
     }
   ],
   "en": [
     {
+      "key": "oliver",
+      "title": "Oliver",
+      "description": "Клонированный нативный американский мужской голос",
+      "gender": "male",
+      "lang": "en",
+      "provider": "polza-clone",
+      "tags": ["polza", "en", "male", "clone"],
+      "default": true,
+      "preview_text": "Hi! This is AI Voice. Got two minutes?",
+      "ref_file": "en_male_oliver.wav",
+      "tempo_wpm": 137,
+      "pitch_hz": 116
+    },
+    {
       "key": "am_michael",
       "title": "Michael",
       "description": "Уверенный американский мужской",
       "gender": "male",
       "lang": "en",
       "provider": "kokoro",
-      "tags": [
-        "kokoro",
-        "en",
-        "male"
-      ],
+      "tags": ["kokoro", "en", "male"],
       "default": false,
       "preview_text": "Hi! This is AI Voice. Got two minutes?"
     },
@@ -64,16 +122,67 @@
       "gender": "female",
       "lang": "en",
       "provider": "kokoro",
-      "tags": [
-        "kokoro",
-        "en",
-        "female"
-      ],
+      "tags": ["kokoro", "en", "female"],
       "default": false,
       "preview_text": "Hi! This is AI Voice. Got two minutes?"
     }
   ],
   "voices": [
+    {
+      "key": "alexey",
+      "title": "Алексей",
+      "description": "Клонированный мужской, живой разговорный",
+      "gender": "male",
+      "lang": "ru",
+      "provider": "polza-clone",
+      "tags": ["polza", "ru", "male", "clone"],
+      "default": true,
+      "preview_text": "Здравствуйте! Это AI.Voice. Удобно две минуты?"
+    },
+    {
+      "key": "dmitry",
+      "title": "Дмитрий",
+      "description": "Клонированный мужской, уверенный баритон",
+      "gender": "male",
+      "lang": "ru",
+      "provider": "polza-clone",
+      "tags": ["polza", "ru", "male", "clone"],
+      "default": false,
+      "preview_text": "Добрый день. Это AI.Voice. У вас есть минута?"
+    },
+    {
+      "key": "anna",
+      "title": "Анна",
+      "description": "Клонированный женский, мягкий и тёплый",
+      "gender": "female",
+      "lang": "ru",
+      "provider": "polza-clone",
+      "tags": ["polza", "ru", "female", "clone"],
+      "default": false,
+      "preview_text": "Здравствуйте! Вас приветствует AI.Voice."
+    },
+    {
+      "key": "elena",
+      "title": "Елена",
+      "description": "Клонированный женский, деловой",
+      "gender": "female",
+      "lang": "ru",
+      "provider": "polza-clone",
+      "tags": ["polza", "ru", "female", "clone"],
+      "default": false,
+      "preview_text": "Добрый день! AI.Voice на связи."
+    },
+    {
+      "key": "oliver",
+      "title": "Oliver",
+      "description": "Клонированный нативный американский мужской",
+      "gender": "male",
+      "lang": "en",
+      "provider": "polza-clone",
+      "tags": ["polza", "en", "male", "clone"],
+      "default": false,
+      "preview_text": "Hi! This is AI Voice. Got two minutes?"
+    },
     {
       "key": "eugene",
       "title": "Евгений",
@@ -81,11 +190,7 @@
       "gender": "male",
       "lang": "ru",
       "provider": "silero",
-      "tags": [
-        "silero",
-        "ru",
-        "male"
-      ],
+      "tags": ["silero", "ru", "male"],
       "default": false,
       "preview_text": "Здравствуйте! Это AI.Voice. Удобно две минуты?"
     },
@@ -96,11 +201,7 @@
       "gender": "female",
       "lang": "ru",
       "provider": "silero",
-      "tags": [
-        "silero",
-        "ru",
-        "female"
-      ],
+      "tags": ["silero", "ru", "female"],
       "default": false,
       "preview_text": "Здравствуйте! Это AI.Voice. Удобно две минуты?"
     },
@@ -111,11 +212,7 @@
       "gender": "male",
       "lang": "en",
       "provider": "kokoro",
-      "tags": [
-        "kokoro",
-        "en",
-        "male"
-      ],
+      "tags": ["kokoro", "en", "male"],
       "default": false,
       "preview_text": "Hi! This is AI Voice. Got two minutes?"
     },
@@ -126,11 +223,7 @@
       "gender": "female",
       "lang": "en",
       "provider": "kokoro",
-      "tags": [
-        "kokoro",
-        "en",
-        "female"
-      ],
+      "tags": ["kokoro", "en", "female"],
       "default": false,
       "preview_text": "Hi! This is AI Voice. Got two minutes?"
     }
