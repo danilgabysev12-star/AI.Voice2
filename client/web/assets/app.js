@@ -1663,7 +1663,10 @@
     return root;
   }
 
-    function renderVoiceCards() {
+    var replaceActive = false;
+  var replaceTarget = null;
+
+  function renderVoiceCards() {
     var container = $('#voiceCards');
     if (!container) return;
     container.innerHTML = '';
@@ -1700,7 +1703,62 @@
       });
     }
 
-    allCards.forEach(function(voice) {
+    var isReplaced = state.voice.key !== defaults[0].key && state.voice.key !== defaults[1].key;
+
+    allCards.forEach(function(voice, idx) {
+      var wrapper = document.createElement('div');
+      wrapper.className = 'voice-card-wrapper';
+      wrapper.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+
+      // "Replace" button above each main card
+      var replaceBar = document.createElement('div');
+      replaceBar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:4px;';
+      
+      var replaceBtn = document.createElement('button');
+      replaceBtn.type = 'button';
+      replaceBtn.className = 'btn ghost xs voice-replace-btn';
+      replaceBtn.textContent = state.lang === 'en' ? '↺ Replace' : '↺ Заменить';
+      replaceBtn.style.cssText = 'font-size:10.5px;color:#22D3EE;padding:2px 6px;border:1px solid rgba(34,211,238,.3);border-radius:6px;background:transparent;';
+      var _idx = idx;
+      replaceBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (replaceActive && replaceTarget === _idx) {
+          cancelReplace();
+          return;
+        }
+        replaceActive = true;
+        replaceTarget = _idx;
+        renderAdditionalVoices(_idx);
+        var add = $('#voiceAdditional');
+        if (add) add.style.display = 'block';
+        $$('.voice-card-wrapper .voice-replace-btn').forEach(function(b) {
+          b.textContent = state.lang === 'en' ? '↺ Replace' : '↺ Заменить';
+          b.style.borderColor = 'rgba(34,211,238,.3)';
+          b.style.color = '#22D3EE';
+        });
+        replaceBtn.textContent = state.lang === 'en' ? '✕ Cancel' : '✕ Отмена';
+        replaceBtn.style.borderColor = 'rgba(255,80,80,.5)';
+        replaceBtn.style.color = '#ff5050';
+      });
+      replaceBar.appendChild(replaceBtn);
+
+      // "Reset" button if voice was replaced
+      if (isReplaced && voice.isCustom) {
+        var resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'btn ghost xs';
+        resetBtn.textContent = state.lang === 'en' ? '↺ Reset' : '↺ Сбросить';
+        resetBtn.style.cssText = 'font-size:10.5px;color:#ff3b3b;padding:2px 6px;border:1px solid rgba(255,59,59,.4);border-radius:6px;background:transparent;';
+        resetBtn.addEventListener('click', function(e) {
+          e.stopPropagation();
+          resetDefaultVoice();
+          cancelReplace();
+        });
+        replaceBar.appendChild(resetBtn);
+      }
+
+      wrapper.appendChild(replaceBar);
+
       var card = document.createElement('div');
       card.className = 'voice-card';
       card.dataset.voice = voice.key;
@@ -1732,33 +1790,157 @@
       preview.textContent = '▶ ' + (state.lang === 'en' ? 'Listen' : 'Послушать');
       preview.addEventListener('click', function(event) {
         event.stopPropagation();
-        // The typed textarea text is voiced by the card's real speaker voice.
         playVoicePreview(voice.slotVoice || voice.key, preview, voice.lang);
       });
       foot.appendChild(preview);
       card.append(head, foot);
 
       card.addEventListener('click', function() {
-        // Never store the UI label "custom" as the engine voice.
         selectVoice(voice.slotVoice || voice.key);
         state.speaker.selectedVoice = voice.slotVoice
-          ? `${voice.lang}_${voice.gender}`
+          ? voice.lang + '_' + voice.gender
           : voice.key;
+        cancelReplace();
         renderVoiceCards();
       });
-      container.appendChild(card);
+      wrapper.appendChild(card);
+      container.appendChild(wrapper);
     });
 
-    var resetBtn = document.createElement('button');
-    resetBtn.type = 'button';
-    resetBtn.className = 'btn ghost sm';
-    resetBtn.style.color = '#ff3b3b';
-    resetBtn.style.borderColor = 'rgba(255, 59, 59, 0.4)';
-    resetBtn.style.fontWeight = '600';
-    resetBtn.style.fontSize = '11.5px';
-    resetBtn.textContent = state.lang === 'en' ? '↺ Reset voice' : '↺ Сбросить голос';
-    resetBtn.addEventListener('click', function() { resetDefaultVoice(); });
-    container.appendChild(resetBtn);
+    // End of wrapper loop
+
+    // Cancel replace if active
+    if (!replaceActive) {
+      var add = $('#voiceAdditional');
+      if (add) add.style.display = 'none';
+    }
+  }
+
+  function cancelReplace() {
+    replaceActive = false;
+    replaceTarget = null;
+    var add = $('#voiceAdditional');
+    if (add) add.style.display = 'none';
+    $$('.voice-card-wrapper .voice-replace-btn').forEach(function(b) {
+      b.textContent = state.lang === 'en' ? '↺ Replace' : '↺ Заменить';
+      b.style.borderColor = 'rgba(34,211,238,.3)';
+      b.style.color = '#22D3EE';
+    });
+  }
+
+  function renderAdditionalVoices(targetIdx) {
+    var grid = $('#additionalVoiceGrid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0;padding:12px;border:2px solid #22c55e;border-radius:13px;background:rgba(34,197,94,.06);box-shadow:0 0 20px rgba(34,197,94,.12);';
+
+    var additional = state.lang === 'en'
+      ? [
+          { key: 'am_michael', label: 'Andrew', gender: 'male', lang: 'en', desc: 'Мужской, уверенный' },
+          { key: 'af_heart', label: 'Emma', gender: 'female', lang: 'en', desc: 'Женский, мягкий' },
+          { key: 'liam', label: 'Liam', gender: 'male', lang: 'en', desc: 'Студийный мужской голос' },
+          { key: 'chloe', label: 'Chloe', gender: 'female', lang: 'en', desc: 'Студийный женский голос' }
+        ]
+      : [
+          { key: 'eugene', label: 'Евгений', gender: 'male', lang: 'ru', desc: 'Мужской, уверенный' },
+          { key: 'xenia', label: 'Ксения', gender: 'female', lang: 'ru', desc: 'Женский, мягкий' },
+          { key: 'artem', label: 'Артём', gender: 'male', lang: 'ru', desc: 'Студийный мужской голос' },
+          { key: 'alina', label: 'Алина', gender: 'female', lang: 'ru', desc: 'Студийный женский голос' }
+        ];
+
+    // Remove the current main card from additional list
+    if (targetIdx !== null && targetIdx !== undefined) {
+      var currentKey = state.lang === 'en'
+        ? (targetIdx === 0 ? 'am_michael' : targetIdx === 1 ? 'af_heart' : null)
+        : (targetIdx === 0 ? 'eugene' : targetIdx === 1 ? 'xenia' : null);
+      if (currentKey) {
+        additional = additional.filter(function(v) { return v.key !== currentKey; });
+      }
+    }
+
+    // Add user's custom samples
+    (state.speaker.slots || []).forEach(function(slot) {
+      if (slot.profile && slot.profile.has_reference) {
+        var exists = additional.some(function(v) { return v.key === slot.lang + '_' + slot.gender; });
+        if (!exists) {
+          additional.push({
+            key: 'custom',
+            label: slot.profile.reference_name || (state.lang === 'en' ? 'My voice' : 'Мой голос'),
+            gender: slot.gender,
+            lang: slot.lang,
+            desc: 'Загруженный образец',
+            slotVoice: speakerSlotVoice(slot)
+          });
+        }
+      }
+    });
+
+    additional.forEach(function(voice) {
+      var card = document.createElement('div');
+      card.className = 'voice-card additional-voice-card';
+      card.dataset.voice = voice.key;
+      card.style.cssText = 'border:2px solid rgba(34,197,94,.5);border-radius:13px;padding:11px 12px;background:rgba(34,197,94,.08);cursor:pointer;transition:border-color .15s,background .15s;display:flex;flex-direction:column;gap:6px;';
+
+      var head = document.createElement('div');
+      head.className = 'voice-card-head';
+      
+      var title = document.createElement('strong');
+      title.textContent = voice.label;
+      var langTag = document.createElement('span');
+      langTag.className = 'voice-lang';
+      langTag.textContent = (voice.lang || 'ru').toUpperCase();
+      head.append(title, langTag);
+
+      var desc = document.createElement('p');
+      desc.className = 'voice-card-desc';
+      desc.textContent = voice.desc || '';
+      desc.style.cssText = 'font-size:11.5px;line-height:1.45;color:var(--muted);margin:0;';
+
+      var foot = document.createElement('div');
+      foot.className = 'voice-card-foot';
+      foot.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;';
+
+      var replaceBtn2 = document.createElement('button');
+      replaceBtn2.type = 'button';
+      replaceBtn2.className = 'btn primary xs';
+      replaceBtn2.textContent = state.lang === 'en' ? '✅ Replace' : '✅ Заменить';
+      replaceBtn2.style.cssText = 'font-size:11px;background:#22c55e;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-weight:600;';
+      var _voice = voice;
+      replaceBtn2.addEventListener('click', function(e) {
+        e.stopPropagation();
+        // Replace the main card's voice
+        selectVoice(_voice.slotVoice || _voice.key);
+        state.speaker.selectedVoice = _voice.slotVoice
+          ? _voice.lang + '_' + _voice.gender
+          : _voice.key;
+        cancelReplace();
+        renderVoiceCards();
+        toast(state.lang === 'en' ? 'Voice replaced: ' + _voice.label : 'Голос заменён: ' + _voice.label);
+      });
+      foot.appendChild(replaceBtn2);
+
+      var previewBtn = document.createElement('button');
+      previewBtn.type = 'button';
+      previewBtn.className = 'btn ghost sm voice-preview-btn';
+      previewBtn.textContent = '▶ ' + (state.lang === 'en' ? 'Listen' : 'Послушать');
+      previewBtn.style.cssText = 'font-size:11px;color:#22c55e;padding:2px 6px;border:1px solid rgba(34,197,94,.3);border-radius:6px;background:transparent;';
+      previewBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        playVoicePreview(_voice.slotVoice || _voice.key, previewBtn, _voice.lang);
+      });
+      foot.appendChild(previewBtn);
+
+      card.append(head, desc, foot);
+      card.addEventListener('click', function() {
+        selectVoice(_voice.slotVoice || _voice.key);
+        state.speaker.selectedVoice = _voice.slotVoice
+          ? _voice.lang + '_' + _voice.gender
+          : _voice.key;
+        cancelReplace();
+        renderVoiceCards();
+      });
+      grid.appendChild(card);
+    });
   }
 
   function resetDefaultVoice() {
@@ -5152,9 +5334,33 @@
     if ($('#accountVoicePreview')) $('#accountVoicePreview').addEventListener('click', () => playVoicePreview(state.voice.key, $('#accountVoicePreview')));
     $('#heroVoiceBtn').addEventListener('click', testVoice);
 
-    
-    
-    
+    // Voice upload button handler
+    var uploadBtn = $('#voiceUploadBtn');
+    var uploadInput = $('#voiceUploadInput');
+    if (uploadBtn && uploadInput) {
+      uploadBtn.addEventListener('click', function() { uploadInput.click(); });
+      uploadInput.addEventListener('change', function(e) {
+        var file = e.target.files ? e.target.files[0] : null;
+        if (!file) return;
+        var status = $('#voiceUploadStatus');
+        if (status) status.textContent = state.lang === 'en' ? 'Uploading...' : 'Загрузка...';
+        uploadVoiceSample(file, state.lang, 'male').then(function() {
+          if (status) status.textContent = state.lang === 'en' ? 'Sample loaded!' : 'Образец загружен!';
+          setTimeout(function() { if (status) status.textContent = ''; }, 3000);
+          cancelReplace();
+          renderVoiceCards();
+        }).catch(function(err) {
+          if (status) status.textContent = state.lang === 'en' ? 'Upload failed' : 'Ошибка загрузки';
+        });
+      });
+    }
+
+    // Cancel button handler
+    var cancelBtn = $('#cancelReplaceBtn');
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', function() { cancelReplace(); });
+    }
+
     $$('#stylePresets .style-btn').forEach((button) => {
       button.addEventListener('click', () => setSpeakerStyle(button.dataset.style));
     });

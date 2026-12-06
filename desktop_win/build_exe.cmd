@@ -17,7 +17,7 @@ if errorlevel 1 exit /b 1
 echo [Voice.AI] Building VoiceAI.exe ...
 "%PY%" -m PyInstaller --noconfirm --clean --onefile --windowed ^
   --name VoiceAI ^
-  --icon "%ROOT%\client\src-tauri\icons\icon.ico" ^
+  --icon "%ROOT%\desktop_win\app_icon.ico" ^
   --paths "%ROOT%\backend" ^
   --add-data "%ROOT%\backend\app;backend\app" ^
   --add-data "%ROOT%\backend\sip_config.json;backend" ^

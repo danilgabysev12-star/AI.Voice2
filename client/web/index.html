@@ -202,6 +202,23 @@
               </div>
             </div>
             <div class="voice-cards" id="voiceCards" aria-label="Голоса дикторов"></div>
+            <div class="voice-additional" id="voiceAdditional" style="display:none;">
+              <div class="voice-additional-head">
+                <span class="eyebrow">Дополнительные дикторы и нейросетевые голоса</span>
+                <button class="btn ghost sm" type="button" id="cancelReplaceBtn">✕ Отмена</button>
+              </div>
+              <p class="field-hint">Выберите дикторa из списка ниже, чтобы заменить основной голос.</p>
+              <div class="voice-additional-grid" id="additionalVoiceGrid"></div>
+              <div class="voice-upload-section">
+                <span class="eyebrow">Загрузить собственный образец голоса</span>
+                <div class="field-row">
+                  <input type="file" id="voiceUploadInput" accept=".mp3,.wav" style="display:none">
+                  <button class="btn ghost sm" type="button" id="voiceUploadBtn">📁 Загрузить .mp3 / .wav</button>
+                  <span class="field-hint" id="voiceUploadStatus"></span>
+                </div>
+                <p class="field-hint">Поддерживаются файлы .mp3 и .wav длительностью 5–30 секунд. Образец будет проанализирован и добавлен в список дополнительных голосов.</p>
+              </div>
+            </div>
             <div class="voice-test">
               <button class="btn primary sm" type="button" id="voicePreviewBtn">▶ Послушать</button>
               <p class="field-hint" id="voiceTestNote">Живой голос: Polza.ai openai/gpt-4o-mini-tts (verse / shimmer · ash / nova). Превью генерируется каждый раз заново.</p>

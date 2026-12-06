@@ -1601,3 +1601,14 @@ body.ban-active { overflow: hidden; }
 .clone-slot-reset-btn:active {
   background: rgba(255, 59, 59, 0.35);
 }
+
+.voice-card-wrapper { display:flex; flex-direction:column; gap:4px; }
+.voice-replace-btn { font-size:10.5px; color:#22D3EE; padding:2px 6px; border:1px solid rgba(34,211,238,.3); border-radius:6px; background:transparent; cursor:pointer; transition:all .15s; }
+.voice-replace-btn:hover { background:rgba(34,211,238,.1); }
+.additional-voice-card { border:2px solid rgba(34,197,94,.5); border-radius:13px; padding:11px 12px; background:rgba(34,197,94,.08); cursor:pointer; transition:border-color .15s,background .15s; display:flex; flex-direction:column; gap:6px; }
+.additional-voice-card:hover { border-color:rgba(34,197,94,.8); background:rgba(34,197,94,.15); }
+.voice-additional { margin-top:12px; padding:8px; border-top:1px solid var(--line); }
+.voice-additional-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.voice-additional-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0; }
+@media (max-width:599px) { .voice-additional-grid { grid-template-columns:1fr; } }
+.voice-upload-section { margin-top:16px; padding-top:12px; border-top:1px solid var(--line); }
