@@ -20,6 +20,10 @@ os.environ["PHONE_VERIFICATION_PROVIDER"] = "dev"
 os.environ["ADMIN_INITIAL_PASSWORD"] = ""
 os.environ["PASSWORD_ROTATION_ENABLED"] = "false"
 os.environ["ADMIN_PASSWORD_FILE"] = os.path.join(TMP_DIR, "current_admin_pass.txt")
+# The security suite exercises the REAL mandatory authorization (401 without a
+# token, revoked sessions, role escalation). The temporary guest cabinet is
+# covered separately in test_auth_toggle.py, which flips the switch per test.
+os.environ["AUTH_ENABLED"] = "true"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

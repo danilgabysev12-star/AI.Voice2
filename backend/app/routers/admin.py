@@ -8,7 +8,7 @@ import aiosqlite
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from ..catalog import SERVICE_BY_ID
-from ..config import mask_phone, normalize_phone, settings
+from ..config import AUTH_ENABLED, mask_phone, normalize_phone, settings
 from ..db import audit, execute, fetchone, fetchall, get_db, get_setting, utcnow
 from ..deps import require_admin
 from ..ratelimit import limiter
@@ -256,6 +256,14 @@ async def rotate_password(
     db: aiosqlite.Connection = Depends(get_db),
 ):
     """Manual rotation. Returns the new password once and ends other sessions."""
+    if not AUTH_ENABLED:
+        # Demo cabinet: anyone who opens the link is the guest administrator,
+        # so the owner's real credential can never be rotated or revealed here.
+        # Switching AUTH_ENABLED=true restores this route unchanged.
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Демо-режим: смена пароля доступна после включения AUTH_ENABLED=true",
+        )
     try:
         result = await admin_password.rotate_admin_password(db, reason="manual")
     except RuntimeError as exc:
@@ -267,6 +275,13 @@ async def rotate_password(
 @router.get("/password/current")
 async def current_password(admin: dict = Depends(require_admin)):
     """Current password of the day for the account page (SUPER_ADMIN only)."""
+    if not AUTH_ENABLED:
+        # Never hand the real administrator password to an anonymous visitor
+        # of the public demo cabinet.
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Демо-режим: пароль скрыт. Включите AUTH_ENABLED=true.",
+        )
     path = settings.admin_password_file
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Файл пароля не найден")

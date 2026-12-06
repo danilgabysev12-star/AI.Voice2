@@ -23,7 +23,7 @@ from slowapi.errors import RateLimitExceeded
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .catalog import BRAND_NAME, BRAND_TAGLINE, OPENING_PRESETS, PLAN_LIMITS, SERVICE_BY_ID
-from .config import ROOT_DIR, settings
+from .config import AUTH_ENABLED, ROOT_DIR, settings
 from .db import audit, execute, fetchall, fetchone, get_db, get_setting, init_db, utcnow
 from .deps import get_current_user
 from .ratelimit import limiter
@@ -128,10 +128,14 @@ async def lifespan(app: FastAPI):
         else None
     )
     log.info(
-        "AI.Voice ready · AI=%s · model=%s · SIP=%s",
+        "AI.Voice ready · AI=%s · model=%s · SIP=%s · auth=%s",
         bool(settings.polza_api_key),
         settings.polza_model,
         sip.status()["configured"],
+        # The free tier runs with AUTH_ENABLED=false: the cabinet opens as the
+        # built-in guest administrator. A dedicated server flips one variable
+        # back to true and the mandatory login returns.
+        "enabled" if AUTH_ENABLED else "disabled (guest cabinet)",
     )
     try:
         yield
@@ -243,6 +247,8 @@ async def health():
         "env": settings.env,
         "brand": BRAND_NAME,
         "ai_configured": bool(settings.polza_api_key),
+        # false = guest/demo cabinet without a login (AUTH_ENABLED=false).
+        "auth_enabled": AUTH_ENABLED,
         "models": 1,
         "model": settings.polza_model,
         "active_calls": call_sessions.active(),
@@ -270,6 +276,9 @@ async def meta():
             "tagline": BRAND_TAGLINE,
         },
         "sbp_phone": settings.sbp_phone,
+        # The client reads this to decide whether to open the cabinet or the
+        # login form; AUTH_ENABLED=false means "no login, guest admin".
+        "auth_enabled": AUTH_ENABLED,
         "trial": {"seconds": settings.trial_max_seconds, "turns": settings.trial_max_turns},
         "ai_configured": bool(settings.polza_api_key),
         "sip": sip.status(),

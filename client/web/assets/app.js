@@ -3,6 +3,36 @@
   'use strict';
 
   const API = (window.DVOICE_API || '').replace(/\/$/, '');
+
+  /* ---------------- AUTH SWITCH ----------------
+     One flag for the whole product, mirroring backend/app/config.py.
+
+       false (current, free tier) — the page opens the working cabinet as the
+             built-in guest administrator: no login modal, no redirects to a
+             login screen, no session drops when a free hosting instance
+             sleeps, restarts or answers 502/503.
+
+       true  — the original mandatory authorization comes back. Every login /
+             registration / verification / password function below is intact
+             and simply starts being used again.
+
+     Switching to a dedicated server is therefore one edit here plus one env
+     variable (AUTH_ENABLED=true) on the backend. */
+  const AUTH_ENABLED = false;
+
+  /* The guest administrator the page shows while auth is off. The backend
+     replaces it with the real SUPER_ADMIN row as soon as /api/auth/me answers;
+     this local copy only guarantees an instant, non-empty cabinet while a free
+     instance is still waking up. */
+  const DEMO_USER = {
+    id: 0,
+    phone: '79241628305',
+    role: 'SUPER_ADMIN',
+    display_name: 'Демо-кабинет',
+    created_at: '',
+    is_superadmin: true,
+    is_banned: false
+  };
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -214,12 +244,17 @@
 
 
   const state = {
-    token: lsGet('aivoice_token', lsGet('dv_token', '')),
+    // Demo cabinet: never resume a stored JWT. The guest session lives in
+    // memory only, so switching AUTH_ENABLED back to true always starts at the
+    // login form instead of inheriting an administrator session.
+    token: AUTH_ENABLED ? lsGet('aivoice_token', lsGet('dv_token', '')) : '',
     lang: lsGet('dv_lang', 'ru') === 'en' ? 'en' : 'ru',
     // A cached profile is only trusted together with a token: after «Выйти» the
     // window shows the login form while the profile copy stays on disk.
-    user: lsGet('aivoice_token', lsGet('dv_token', '')) ? readCachedUser() : null,
-    entitlements: lsGetJSON('dv_entitlements', null),
+    user: AUTH_ENABLED
+      ? (lsGet('aivoice_token', lsGet('dv_token', '')) ? readCachedUser() : null)
+      : Object.assign({}, DEMO_USER),
+    entitlements: AUTH_ENABLED ? lsGetJSON('dv_entitlements', null) : null,
     authExpired: false,
     meta: null,
     catalog: { services: FALLBACK_SERVICES, banks: FALLBACK_BANKS, sbp_phone: '+7 924 162-83-05', max_quantity: 25 },
@@ -424,6 +459,11 @@
   }
 
   function persistSession() {
+    // Demo cabinet: nothing about the guest session is written to disk. The
+    // in-memory JWT (if the backend issued one) disappears on reload, so the
+    // browser never stays signed in as the administrator after AUTH_ENABLED
+    // goes back to true.
+    if (!AUTH_ENABLED) return;
     if (state.token) lsSet('dv_token', state.token);
     lsSetJSON('dv_user', state.user || null);
     lsSetJSON('dv_entitlements', state.entitlements || null);
@@ -450,13 +490,13 @@
   let stateSyncPending = false;
 
   function scheduleStateSync() {
-    if (!state.token) return;
+    if (!hasAuth()) return;
     if (stateSyncTimer) clearTimeout(stateSyncTimer);
     stateSyncTimer = setTimeout(() => { stateSyncTimer = 0; pushStateToCloud(); }, 1200);
   }
 
   async function pushStateToCloud() {
-    if (!state.token) return;
+    if (!hasAuth()) return;
     if (stateSyncBusy) { stateSyncPending = true; return; }
     stateSyncBusy = true;
     try {
@@ -521,7 +561,7 @@
   }
 
   async function loadCloudState() {
-    if (!state.token) return false;
+    if (!hasAuth()) return false;
     try {
       const data = await api('/api/user/state', { keepSession: true });
       const applied = applyCloudState(data && data.state);
@@ -1003,7 +1043,11 @@
       // revoked `token_version` (SESSION_REVOKED) or the account was banned.
       // A Render cold start (502/503), a timeout, a 500 or any other 401 keeps
       // the stored JWT and every saved field: the user is never thrown out.
-      if (code === 'ACCOUNT_BANNED' || code === 'account_banned') {
+      if (!AUTH_ENABLED) {
+        // Guest cabinet: there is no session to end and no login screen to
+        // fall back to. A fraud-blocked text still surfaces as a normal error
+        // toast for the caller, but it can never close the cabinet.
+      } else if (code === 'ACCOUNT_BANNED' || code === 'account_banned') {
         showBanScreen(detail);
         clearSession();
       } else if (code === 'SESSION_REVOKED' || code === 'ACCOUNT_DISABLED') {
@@ -1027,6 +1071,13 @@
   /* ---------------- tabs ---------------- */
   function isAdmin() {
     return Boolean(state.user && state.user.role === 'SUPER_ADMIN' && !state.authExpired);
+  }
+
+  /* Any protected call works while AUTH_ENABLED=false: the backend answers the
+     guest administrator even without a bearer token, so a cold start that could
+     not mint one must not disable the voice tools or the cloud backup. */
+  function hasAuth() {
+    return Boolean(state.token) || !AUTH_ENABLED;
   }
 
   function switchTab(name, options = {}) {
@@ -1054,8 +1105,57 @@
     if (!options.keepScroll) window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
   }
 
+  /* ---------------- guest cabinet (AUTH_ENABLED = false) ---------------- */
+  function demoProfile() {
+    return Object.assign({}, DEMO_USER);
+  }
+
+  function ensureGuestSession() {
+    // Keeps the cabinet non-empty in demo mode: every code path that used to
+    // demand a login instead gets the guest administrator and stays useful.
+    if (AUTH_ENABLED) return false;
+    if (!state.user || state.user.role !== 'SUPER_ADMIN') state.user = demoProfile();
+    state.authExpired = false;
+    closeAuth();
+    updateAuthUI();
+    return true;
+  }
+
+  async function openGuestWorkspace() {
+    /* Opens the working cabinet on load while AUTH_ENABLED=false:
+       1. paint instantly with the local guest profile — no spinner, no modal;
+       2. ask the backend for the real SUPER_ADMIN row + entitlements;
+       3. keep the issued JWT in memory only (persistSession() is a no-op), so
+          the token-based helpers keep working without ever leaving the
+          browser signed in after AUTH_ENABLED goes back to true. */
+    if (AUTH_ENABLED) return;
+    state.token = '';
+    forgetTokenOnly();
+    ensureGuestSession();
+    let me = null;
+    try {
+      me = await api('/api/auth/me', { keepSession: true });
+    } catch (_) {
+      // Free-tier cold start / offline: the cabinet is already open and every
+      // action retries silently. No login form, no forced reload.
+      return;
+    }
+    if (me && me.user) state.user = me.user;
+    if (me && me.entitlements) state.entitlements = me.entitlements;
+    state.authExpired = false;
+    updateAuthUI();
+    try {
+      const fresh = await api('/api/auth/refresh', { method: 'POST', keepSession: true });
+      if (fresh && fresh.token) state.token = fresh.token;
+    } catch (_) { /* the guest cabinet works without a token too */ }
+    loadOrders();
+    refreshDialPlan();
+    loadCloudState().then((applied) => { if (!applied) scheduleStateSync(); });
+  }
+
   /* ---------------- session ---------------- */
   function handleAuthExpired() {
+    if (!AUTH_ENABLED) { ensureGuestSession(); return; }
     // Token signature/expiry only: keep token + cached profile in localStorage
     // and show the login form in this tab. A network blip never reaches here.
     state.authExpired = true;
@@ -1137,6 +1237,7 @@
   }
 
   async function restoreSession() {
+    if (!AUTH_ENABLED) { await openGuestWorkspace(); return; }
     if (!state.token) return;
     if (state.user) updateAuthUI();
     try {
@@ -1172,6 +1273,12 @@
   }
 
   function updateAuthUI() {
+    if (!AUTH_ENABLED && (!state.user || state.user.role !== 'SUPER_ADMIN')) {
+      // The guest cabinet is always an administrator cabinet: nothing here
+      // can leave the page in a half-signed-out "guest" state.
+      state.user = demoProfile();
+      state.authExpired = false;
+    }
     const loggedIn = Boolean(state.user) && !state.authExpired;
     $('#loginBtn').classList.toggle('hidden', loggedIn);
     $('#userChip').classList.toggle('hidden', !loggedIn);
@@ -1196,6 +1303,17 @@
     }
     renderPlanNote();
     if (state.tab === 'reports' && loggedIn) loadReports();
+
+    if (!AUTH_ENABLED) {
+      // Demo cabinet: no credentials exist behind this visitor, so the password
+      // controls stay hidden — otherwise anyone opening the link could reveal
+      // or rotate the owner's real administrator password.
+      ['[data-menu="password"]', '[data-menu="logout"]', '#accountChangePassword',
+        '#adminChangePassword', '#currentPasswordCard'].forEach((sel) => {
+        const el = $(sel);
+        if (el) el.classList.add('hidden');
+      });
+    }
   }
 
   function renderAccount() {
@@ -1649,11 +1767,10 @@
     if (Array.isArray(state.speaker.slots)) {
       state.speaker.slots.forEach(function(s) { s.profile = null; });
     }
-    if (state.token) {
-      fetch(API + '/api/voice/reset-voiceover', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + state.token, 'X-Device-Id': state.deviceId }
-      }).catch(function() {});
+    if (hasAuth()) {
+      const headers = { 'Content-Type': 'application/json', 'X-Device-Id': state.deviceId };
+      if (state.token) headers.Authorization = 'Bearer ' + state.token;
+      fetch(API + '/api/voice/reset-voiceover', { method: 'POST', headers }).catch(function() {});
     }
     lsSet('dv_voice_key', state.voice.key);
     renderVoiceCards();
@@ -1712,7 +1829,7 @@
     state.speaker.style = key;
     lsSet('dv_speaker_style', key);
     renderSpeakerStyles();
-    if (!state.token) return;
+    if (!hasAuth()) return;
     try {
       await api('/api/voice/speaker-style', { method: 'POST', body: { style: key, lang: state.lang }, keepSession: true });
     } catch (_) { /* the choice is already saved locally */ }
@@ -1816,7 +1933,7 @@
 
   async function uploadVoiceSample(file, lang, gender) {
     if (!file) return;
-    if (!state.token) {
+    if (!hasAuth()) {
       toast('Войдите, чтобы сохранить образец диктора в профиль', true);
       openAuth('register');
       return;
@@ -1868,7 +1985,7 @@
       String(profile.reference_name || '').toLowerCase().indexOf('preset_') === 0;
     if (hasRef && !isPresetProfile) {
       // The operator uploaded this sample: play their own reference file.
-      if (!state.token) { openAuth('login'); return; }
+      if (!hasAuth()) { openAuth('login'); return; }
       try {
         const query = `?lang=${encodeURIComponent(lang)}&gender=${encodeURIComponent(gender)}`;
         const response = await fetch(`${API}/api/voice/reference/audio${query}`, {
@@ -1907,7 +2024,7 @@
   }
 
   async function deleteVoiceReference(lang, gender) {
-    if (!state.token) return;
+    if (!hasAuth()) return;
     try {
       const query = `?lang=${encodeURIComponent(lang)}&gender=${encodeURIComponent(gender)}`;
       const response = await fetch(`${API}/api/voice/reference${query}`, {
@@ -1928,7 +2045,7 @@
   }
 
   async function selectPresetVoice(lang, gender) {
-    if (!state.token) {
+    if (!hasAuth()) {
       openAuth('login');
       return;
     }
@@ -1954,7 +2071,7 @@
   }
 
   async function resetVoiceover() {
-    if (!state.token) {
+    if (!hasAuth()) {
       openAuth('login');
       return;
     }
@@ -2541,6 +2658,10 @@
 
   /* ---------------- auth ---------------- */
   function openAuth(mode = 'login') {
+    // AUTH_ENABLED=false: a login window is never shown. Every explicit call
+    // (header button, a locked action, a deep link) simply keeps the working
+    // cabinet open as the guest administrator.
+    if (!AUTH_ENABLED) { ensureGuestSession(); return; }
     resetAuthFlow();
     setAuthMode(mode);
     $('#authModal').classList.remove('hidden');
@@ -2767,6 +2888,13 @@
   }
 
   async function logout() {
+    if (!AUTH_ENABLED) {
+      // Demo cabinet: there is no session to end and no login form to show.
+      ensureGuestSession();
+      switchTab('home');
+      toast('Демо-режим: вход не требуется, кабинет открыт.');
+      return;
+    }
     try { await api('/api/auth/logout', { method: 'POST' }); } catch (_) { /* offline: still sign out locally */ }
     // Only the token goes away: profile cache, draft and saved settings remain.
     clearSession(true);
@@ -5185,7 +5313,14 @@
     readVoiceControls();
     applyLang();
     watchI18n();
-    await restoreSession();
+    if (AUTH_ENABLED) {
+      await restoreSession();
+    } else {
+      // Instant workspace: updateAuthUI() above already painted the cabinet as
+      // the guest administrator, so nothing can flash a login modal. The
+      // backend call then fills in the real SUPER_ADMIN profile/entitlements.
+      await openGuestWorkspace();
+    }
     renderLineCards();
     updateTZWarning();
     setInterval(updateTZWarning, 60000);

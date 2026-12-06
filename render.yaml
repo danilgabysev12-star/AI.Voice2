@@ -10,6 +10,13 @@ services:
     envVars:
       - key: APP_ENV
         value: production
+      # One switch for the whole product. "false" opens the cabinet instantly as
+      # the built-in guest administrator: no login window, no redirects, no
+      # session drops on the free plan. Set "true" after moving to a dedicated
+      # server and the original phone+password+JWT authorization comes back
+      # untouched — /api/auth/* and every table were never removed.
+      - key: AUTH_ENABLED
+        value: "false"
       - key: TRUST_PROXY
         value: "true"
       # Neon.tech PostgreSQL connection string (postgresql://...?sslmode=require)

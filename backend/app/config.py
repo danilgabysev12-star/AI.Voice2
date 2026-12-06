@@ -54,6 +54,8 @@ def _bootstrap_env() -> None:
         [
             "# AI.Voice — local secrets. NEVER commit or serve this file.",
             "APP_ENV=development",
+            # Temporary switch: false = instant guest/demo cabinet (free tier).
+            "AUTH_ENABLED=false",
             # Fixed product key, never random: a Render restart must not
             # invalidate every stored JWT.
             "SECRET_KEY=aivoice-prod-jwt-key-2026-stable",
@@ -128,6 +130,21 @@ load_dotenv(ENV_FILE, override=False)
 
 # Now that .env is loaded, resolve the storage directory exactly once.
 DATA_DIR = _data_dir()
+
+# ---------------------------------------------------------------------------
+# AUTH SWITCH — one flag for the whole product.
+#
+# ``AUTH_ENABLED=false`` (the default) temporarily opens the working cabinet
+# without a login: ``get_current_user`` hands every request the built-in
+# guest/demo administrator, so neither the site nor the desktop app shows a
+# login screen and a free-tier Render cold start can never drop a session.
+#
+# Registration, login, phone verification, the JWT layer, ``/api/auth/*`` and
+# every database table stay fully intact. Moving to a dedicated server is one
+# environment change — ``AUTH_ENABLED=true`` (or ``AUTH_ENABLED=True`` in
+# ``.env``) — and the original mandatory authorization is back on.
+# ---------------------------------------------------------------------------
+AUTH_ENABLED = os.getenv("AUTH_ENABLED", "false").lower() == "true"
 
 
 def normalize_asyncpg_dsn(raw: str) -> str:
@@ -228,6 +245,9 @@ class Settings:
     brand_name: str = "AI.Voice"
     brand_tagline: str = "Интеллектуальная платформа многопоточных ИИ-продаж"
     env: str = field(default_factory=lambda: os.getenv("APP_ENV", "development").strip().lower())
+    # Mirrors the module-level AUTH_ENABLED switch; exposed via /api/meta and
+    # /api/health so a deployment can prove which mode it runs in.
+    auth_enabled: bool = field(default_factory=lambda: AUTH_ENABLED)
     jwt_secret: str = field(default_factory=_jwt_secret)
     jwt_issuer: str = "dvoice-api"
     jwt_audience: str = "dvoice-client"

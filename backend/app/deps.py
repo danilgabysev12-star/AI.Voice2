@@ -5,6 +5,7 @@ import aiosqlite
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from .config import AUTH_ENABLED, settings
 from .db import get_db
 from .security import AuthError, decode_access_token, fingerprint_hash
 from .services import antifraud
@@ -35,11 +36,73 @@ async def _load_user(db, user_id: int) -> dict | None:
     return dict(row) if row is not None else None
 
 
+async def _load_user_by_phone(db, phone: str) -> dict | None:
+    row = await (await db.execute(
+        f"SELECT {USER_COLUMNS} FROM users WHERE phone = ?",
+        (phone,),
+    )).fetchone()
+    return dict(row) if row is not None else None
+
+
+async def _first_admin(db) -> dict | None:
+    row = await (await db.execute(
+        f"SELECT {USER_COLUMNS} FROM users WHERE role = 'SUPER_ADMIN' ORDER BY id LIMIT 1"
+    )).fetchone()
+    return dict(row) if row is not None else None
+
+
+async def _demo_admin(db) -> dict:
+    """The built-in guest administrator used while ``AUTH_ENABLED`` is false.
+
+    It is the real SUPER_ADMIN row of this deployment: the cabinet the owner
+    already uses, with the same history (calls, reports, orders) and the same
+    identity they will log into after switching ``AUTH_ENABLED=true``. Nothing
+    is registered, no token is checked and no 401 can be raised here — a free
+    hosting tier that sleeps, restarts or loses its SQLite file simply gets the
+    row (re)created by ``ensure_superadmin`` instead of a login screen.
+    """
+    row = await _load_user_by_phone(db, settings.superadmin_phone)
+    if row is None:
+        # A fresh database (first boot on an ephemeral disk): create the VIP
+        # row right now rather than failing the first request.
+        from .seed import ensure_superadmin
+
+        await ensure_superadmin(db)
+        row = await _load_user_by_phone(db, settings.superadmin_phone)
+    if row is None:
+        row = await _first_admin(db)
+    if row is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "DEMO_ADMIN_UNAVAILABLE",
+                "message": "Не удалось подготовить демо-кабинет. Попробуйте ещё раз.",
+            },
+        )
+    # Without a login screen there is no way back in, so an old antifraud ban
+    # must not lock the owner out of the demo cabinet.
+    if int(row["is_banned"] or 0) or not int(row["is_active"] or 0):
+        await db.execute(
+            "UPDATE users SET is_banned = 0, ban_reason = NULL, is_active = 1 WHERE id = ?",
+            (row["id"],),
+        )
+        await db.commit()
+        row = await _load_user(db, int(row["id"])) or row
+    return row
+
+
 async def get_current_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: aiosqlite.Connection = Depends(get_db),
 ) -> dict:
+    # ONE SWITCH. AUTH_ENABLED=false (the default for the free tier) opens the
+    # working cabinet as the guest administrator: no token, no 401, no session
+    # drop on a Render cold start. AUTH_ENABLED=true restores the mandatory
+    # authorization below byte for byte — registration, login, the JWT layer
+    # and every /api/auth/* route never left the codebase.
+    if not AUTH_ENABLED:
+        return await _demo_admin(db)
     if credentials is None or not credentials.credentials:
         raise _auth_error("AUTH_REQUIRED", "Требуется авторизация")
     try:
