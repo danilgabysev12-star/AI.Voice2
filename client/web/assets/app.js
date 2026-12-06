@@ -18,6 +18,9 @@
     'dv_token', 'dv_user', 'dv_entitlements', 'dv_logged_in',
     'aivoice_token', 'aivoice_user', 'aivoice_entitlements', 'aivoice_logged_in'
   ];
+  /* «Выйти» removes only the session, never the profile cache. The cabinet
+     itself (draft + users.settings_json) stays attached to the account. */
+  const SESSION_KEYS = ['dv_token', 'aivoice_token', 'dv_logged_in', 'aivoice_logged_in'];
   const DRAFT_KEY = 'aivoice_draft_settings';
   const STORAGE_MIRROR = {
     dv_token: 'aivoice_token',
@@ -213,7 +216,9 @@
   const state = {
     token: lsGet('aivoice_token', lsGet('dv_token', '')),
     lang: lsGet('dv_lang', 'ru') === 'en' ? 'en' : 'ru',
-    user: readCachedUser(),
+    // A cached profile is only trusted together with a token: after «Выйти» the
+    // window shows the login form while the profile copy stays on disk.
+    user: lsGet('aivoice_token', lsGet('dv_token', '')) ? readCachedUser() : null,
     entitlements: lsGetJSON('dv_entitlements', null),
     authExpired: false,
     meta: null,
@@ -288,6 +293,9 @@
 
   function persistField(el) {
     if (!el || !el.id || !PERSIST_FIELDS.has(el.id)) return;
+    // Hard rule: a password value never reaches localStorage. Only a signed
+    // JWT (aivoice_token) is stored, and it carries no credentials.
+    if (el.type === 'password') return;
     if (el.type === 'checkbox') lsSet(fieldStorageKey(el.id), el.checked ? '1' : '0');
     else lsSet(fieldStorageKey(el.id), el.value);
   }
@@ -373,6 +381,7 @@
     PERSIST_FIELDS.forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
+      if (el.type === 'password') return; // never store credentials, even by accident
       fields[id] = el.type === 'checkbox' ? Boolean(el.checked) : String(el.value == null ? '' : el.value);
     });
     return {
@@ -423,6 +432,12 @@
 
   function forgetSessionStorage() {
     AUTH_KEYS.forEach(lsRemove);
+  }
+
+  /* Explicit sign-out: drop the JWT only. The cached profile, the draft and
+     every per-field value survive, so the next login restores the same setup. */
+  function forgetTokenOnly() {
+    SESSION_KEYS.forEach(lsRemove);
   }
 
   /* ---------------- cloud backup of the cabinet state ----------------
@@ -1048,12 +1063,13 @@
     toast('Нужно войти повторно. Поля и настройки сохранены.', true);
   }
 
-  function clearSession() {
+  function clearSession(keepProfile) {
     state.token = '';
     state.user = null;
     state.entitlements = null;
     state.authExpired = false;
-    forgetSessionStorage();
+    if (keepProfile) forgetTokenOnly();
+    else forgetSessionStorage();
     resetAllLines();
     state.dial.limit = 1;
     state.reports.loaded = false;
@@ -1372,6 +1388,14 @@
 
   /* ---------------- live speaker direction ---------------- */
   const SPEAKER_STYLES = ['live', 'manager', 'clone'];
+  /* Default TTS voice per speaker slot: the card's "▶ Послушать" must speak the
+     operator's own text in the slot's language and gender, not a canned WAV. */
+  const SPEAKER_SLOT_VOICES = {
+    ru_male: 'eugene',
+    ru_female: 'xenia',
+    en_male: 'am_michael',
+    en_female: 'af_heart'
+  };
   const SPEAKER_SLOTS = [
     { lang: 'ru', gender: 'male', flag: '🇷🇺', label: 'Русский — Мужской диктор', preset_available: true },
     { lang: 'ru', gender: 'female', flag: '🇷🇺', label: 'Русский — Женский диктор', preset_available: true },
@@ -1789,31 +1813,43 @@
   async function playVoiceReference(lang, gender) {
     const profile = slotProfile(lang, gender);
     const hasRef = Boolean(profile && profile.has_reference);
-    if (!hasRef) {
-      // Preset: play from public URL
-      const base = API || window.location.origin;
-      const url = `${base}/api/voice/presets/${lang}_${gender}.wav`;
-      const audio = new Audio(url);
-      audio.volume = 1.0;
-      audio.play().catch((e) => toast('Не удалось воспроизвести: ' + (e.message || e), true));
+    if (hasRef) {
+      // The operator uploaded this sample: play their own reference file.
+      if (!state.token) { openAuth('login'); return; }
+      try {
+        const query = `?lang=${encodeURIComponent(lang)}&gender=${encodeURIComponent(gender)}`;
+        const response = await fetch(`${API}/api/voice/reference/audio${query}`, {
+          headers: { Authorization: `Bearer ${state.token}`, 'X-Device-Id': state.deviceId },
+          cache: 'no-store'
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audio.onended = () => { try { URL.revokeObjectURL(url); } catch (_) { /* ignore */ } };
+        audio.onerror = () => { try { URL.revokeObjectURL(url); } catch (_) { /* ignore */ } };
+        await audio.play();
+      } catch (_) {
+        toast('Образец ещё не загружен', true);
+      }
       return;
     }
-    if (!state.token) { openAuth('login'); return; }
+    // Built-in preset: voice the operator's CURRENT text with this slot's
+    // language and gender instead of replaying a canned WAV sample.
+    const slotVoice = SPEAKER_SLOT_VOICES[`${lang}_${gender}`] || state.voice.key;
     try {
-      const query = `?lang=${encodeURIComponent(lang)}&gender=${encodeURIComponent(gender)}`;
-      const response = await fetch(`${API}/api/voice/reference/audio${query}`, {
-        headers: { Authorization: `Bearer ${state.token}`, 'X-Device-Id': state.deviceId },
-        cache: 'no-store'
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
+      const url = await fetchLiveVoice(livePreviewText(), slotVoice, lang);
       const audio = new Audio(url);
+      audio.volume = 1;
       audio.onended = () => { try { URL.revokeObjectURL(url); } catch (_) { /* ignore */ } };
-      audio.onerror = () => { try { URL.revokeObjectURL(url); } catch (_) { /* ignore */ } };
       await audio.play();
+      return;
     } catch (_) {
-      toast('Образец ещё не загружен', true);
+      // TTS unreachable: fall back to the built-in sample so the button still works.
+      const base = API || window.location.origin;
+      const audio = new Audio(`${base}/api/voice/presets/${lang}_${gender}.wav`);
+      audio.volume = 1.0;
+      audio.play().catch((e) => toast('Не удалось воспроизвести: ' + (e.message || e), true));
     }
   }
 
@@ -1956,7 +1992,8 @@
   // with a unique t=... so neither the browser nor a CDN can replay a stale MP3.
   // There is deliberately no window.speechSynthesis fallback anywhere in the
   // client: a server error is shown as text, never hidden behind a robot voice.
-  async function fetchLiveVoice(text, key) {
+  async function fetchLiveVoice(text, key, lang) {
+    const spokenLang = lang === 'en' || lang === 'ru' ? lang : state.lang;
     const response = await fetch(`${API}/api/voice/tts?t=${Date.now()}`, {
       method: 'POST',
       cache: 'no-store',
@@ -1968,7 +2005,7 @@
       body: JSON.stringify({
         text: String(text),
         voice: key || state.voice.key,
-        lang: state.lang,
+        lang: spokenLang,
         speed: state.voice.speed,
         style: speakerStyleKey(),
         auto_breath: autoBreathEnabled()
@@ -2000,28 +2037,11 @@
     if (button) setBusy(button, true, '…');
     setVoiceTestState(false);
 
-    // If a voice preset is selected, play the static WAV directly (instant)
-    const sel = state.speaker.selectedVoice;
-    if (sel) {
-      const [lang, gender] = sel.split('_');
-      const presetUrl = `${API || window.location.origin}/api/voice/presets/${lang}_${gender}.wav`;
-      try {
-        const audio = new Audio(presetUrl);
-        audio.volume = 1;
-        audio.onended = () => setVoiceTestState(false);
-        audio.onerror = () => {
-          setVoiceTestState(false);
-          if (status) status.textContent = 'Ошибка воспроизведения пресета';
-        };
-        setVoiceTestState(true);
-        await audio.play();
-        if (status) status.textContent = '▶ Играет встроенный образец диктора (мгновенно)';
-        if (button) setBusy(button, false);
-        return;
-      } catch (_) {
-        // Fall through to TTS generation if static fails
-      }
-    }
+    // Every "▶ Послушать" synthesizes the operator's actual text from the
+    // opener field with the selected voice, language, gender and speaker
+    // preset. The old static-preset shortcut is gone on purpose: it played a
+    // canned sample instead of what the user typed. The preset WAV is now only
+    // a last-resort fallback when the TTS engine itself is unreachable.
 
     let objectUrl = '';
     try {
@@ -2055,6 +2075,22 @@
       if (accountStatus) accountStatus.textContent = state.lang === 'en' ? 'Playing…' : 'Играет…';
     } catch (err) {
       if (objectUrl) { try { URL.revokeObjectURL(objectUrl); } catch (_) { /* ignore */ } }
+      // Last resort only: TTS itself failed, so play the built-in sample.
+      const sel = state.speaker.selectedVoice;
+      if (sel) {
+        const [lang, gender] = sel.split('_');
+        const presetUrl = `${API || window.location.origin}/api/voice/presets/${lang}_${gender}.wav`;
+        try {
+          const audio = new Audio(presetUrl);
+          audio.volume = 1;
+          audio.onended = () => setVoiceTestState(false);
+          setVoiceTestState(true);
+          await audio.play();
+          if (status) status.textContent = '▶ Играет встроенный образец диктора (ТТС недоступен)';
+          if (button) setBusy(button, false);
+          return;
+        } catch (_) { /* keep the real error below */ }
+      }
       const message = err && err.message ? err.message : 'сервер вернул ошибку';
       if (status) {
         status.textContent = state.lang === 'en'
@@ -2692,10 +2728,11 @@
   }
 
   async function logout() {
-    try { await api('/api/auth/logout', { method: 'POST' }); } catch (_) { /* ignore */ }
-    clearSession();
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch (_) { /* offline: still sign out locally */ }
+    // Only the token goes away: profile cache, draft and saved settings remain.
+    clearSession(true);
     switchTab('lines');
-    toast('Вы вышли из аккаунта');
+    toast('Вы вышли из аккаунта. Настройки сохранены в аккаунте.');
   }
 
   /* ---------------- call console ---------------- */
@@ -2970,6 +3007,15 @@
 
   /* ---------------- second phone: QR + live subtitle mirror ---------------- */
   const PHONE_PUBLIC_BASE = 'https://aivoice-api.onrender.com';
+  /* The three supported demo-hosting providers. `render` is the built-in
+     AI.Voice Cloud host and always works; GitHub Pages / Netlify are used when
+     a token is configured on the server, otherwise the backend stores the page
+     and returns the same /demo/<slug> URL (never a broken link). */
+  const DEMO_PROVIDER_LABELS = {
+    render: '☁️ Render',
+    github_pages: '🐙 GitHub Pages',
+    netlify: '⚡ Netlify'
+  };
 
   function phoneQrNumber() {
     const numbers = parseNumbers($('#numbersInput').value);
@@ -3148,14 +3194,21 @@
     toast('Telegram открыт · оффер уже в буфере обмена');
   }
 
-  function setShareDemo(kind, id, title) {
+  function setShareDemo(kind, id, title, provider) {
     if (!id) return;
-    state.share[kind] = { id, title: title || '', url: `${PHONE_PUBLIC_BASE}/demo/${id}` };
+    const prov = provider || 'render';
+    state.share[kind] = {
+      id,
+      title: title || '',
+      url: `${PHONE_PUBLIC_BASE}/demo/${id}`,
+      provider: prov
+    };
     const entry = {
       kind,
       id,
       title: title || '',
       url: state.share[kind].url,
+      provider: prov,
       at: new Date().toISOString()
     };
     state.demoHistory = [entry, ...(state.demoHistory || []).filter((item) => item && item.id !== id)].slice(0, 12);
@@ -3192,6 +3245,12 @@
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.textContent = `${item.kind === 'vip' ? 'VIP' : 'Демо'} · ${item.title || item.id}`;
+      if (item.provider) {
+        const badge = document.createElement('span');
+        badge.className = 'demo-provider-badge';
+        badge.textContent = DEMO_PROVIDER_LABELS[item.provider] || item.provider;
+        link.appendChild(badge);
+      }
       const when = document.createElement('span');
       when.textContent = item.at ? new Date(item.at).toLocaleString(state.lang === 'en' ? 'en-US' : 'ru-RU') : '';
       link.appendChild(when);
@@ -4424,9 +4483,11 @@
     if (!config.link) return;
     const link = $(config.link);
     if (!link) return;
-    // Use server-side demo URL instead of blob: URL (fixes pywebview "Get app to open this link" error)
+    // Use the official server-side demo URL instead of a blob: URL (fixes the
+    // pywebview "Get app to open this link" error). The base is the configured
+    // API origin, so a locally-opened window still shares a public link.
     if (demoId) {
-      const baseUrl = window.location.origin;
+      const baseUrl = (API || PHONE_PUBLIC_BASE).replace(/\/$/, '');
       link.href = `${baseUrl}/demo/${demoId}`;
       link.hidden = false;
     } else {
@@ -4452,6 +4513,11 @@
   }
 
   /* ---------------- mockup ---------------- */
+  function demoProvider() {
+    const picked = document.querySelector('input[name="demoProvider"]:checked');
+    return picked ? picked.value : 'render';
+  }
+
   async function generateMockup(event) {
     event.preventDefault();
     if (!state.user) { openAuth('register'); return; }
@@ -4464,9 +4530,20 @@
         method: 'POST',
         body: { business_name: name, niche: $('#mockupNiche').value, accent: $('#mockupAccent').value }
       });
-      renderLivePreview('mockup', data.html, data.title, { frame: '#previewFrame', link: '#previewOpen' }, data.id);
+      // Mirror the page into the persistent demo_sites table so /demo/<slug>
+      // is served by the database instead of process memory (no more 404).
+      const provider = demoProvider();
+      let demo = null;
+      try {
+        demo = await api('/api/demos', {
+          method: 'POST',
+          body: { html: data.html, title: data.title, slug: data.id, provider }
+        });
+      } catch (_) { /* the mockups row is still a valid /demo/<id> */ }
+      const demoId = (demo && (demo.slug || demo.id)) || data.id;
+      renderLivePreview('mockup', data.html, data.title, { frame: '#previewFrame', link: '#previewOpen' }, demoId);
       $('#previewTitle').textContent = data.title;
-      setShareDemo('mockup', data.id, data.title);
+      setShareDemo('mockup', demoId, data.title, provider);
       toast('Демо-макет готов. Отправьте ссылку в WhatsApp или Telegram.');
     } catch (error) {
       toast(error.message, true);
@@ -4992,6 +5069,21 @@
     $('#vipRefresh').addEventListener('click', loadVip);
 
     $('#mockupForm').addEventListener('submit', generateMockup);
+    $$('.demo-platform-btn').forEach((btn) => {
+      const pick = () => {
+        const input = btn.querySelector('input[name="demoProvider"]');
+        if (input) input.checked = true;
+        $$('.demo-platform-btn').forEach((other) => {
+          const on = other === btn;
+          other.classList.toggle('is-active', on);
+          other.setAttribute('aria-checked', String(on));
+        });
+      };
+      btn.addEventListener('click', pick);
+      btn.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); pick(); }
+      });
+    });
     bindViewSwitches();
 
     $('#supportBtn').addEventListener('click', openSupport);

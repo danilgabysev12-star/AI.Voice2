@@ -9,6 +9,7 @@ Build:
 """
 from __future__ import annotations
 
+import inspect
 import os
 import sys
 from urllib.parse import urlsplit
@@ -44,30 +45,57 @@ def safe_url(url: str | None = None) -> str:
     return candidate if is_allowed_url(candidate) else ALLOWED_ORIGIN
 
 
+def _storage_dir() -> str:
+    """Persistent WebView profile directory on the user's disk."""
+    folder = os.path.join(os.path.expanduser("~"), ".aivoice_profile")
+    try:
+        os.makedirs(folder, exist_ok=True)
+        return folder
+    except OSError:
+        return os.path.expanduser("~")
+
+
+def _accepts(func, name: str) -> bool:
+    """True when the callable really has a keyword parameter ``name``.
+
+    pywebview moved ``private_mode`` / ``storage_path`` between ``start()`` and
+    ``create_window()`` across major versions. Passing them blindly raises
+    TypeError on the wrong build, and silently *not* passing them makes the
+    WebView start private — which wipes localStorage (session token, cabinet
+    state, templates) on every window close. So probe the signature instead.
+    """
+    try:
+        params = inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        return False
+    return name in params or any(p.kind is p.VAR_KEYWORD for p in params.values())
+
+
 def main() -> None:
     target = safe_url(os.getenv("AIVOICE_URL", ALLOWED_ORIGIN))
-
-    # Persistent WebView profile on the user's disk. Without this pywebview
-    # starts in private mode and localStorage (token, profile, templates, voice,
-    # phone list) is wiped every time the window closes.
-    storage_dir = os.path.join(os.path.expanduser("~"), ".aivoice_profile")
-    try:
-        os.makedirs(storage_dir, exist_ok=True)
-    except OSError:
-        storage_dir = os.path.expanduser("~")
+    storage_dir = _storage_dir()
 
     import webview
 
-    window = webview.create_window(
-        APP_NAME,
-        target,
-        width=1280,
-        height=820,
-        min_size=(420, 640),
-        background_color="#080A0F",
-        text_select=True,
-        confirm_close=False,
-    )
+    window_kwargs = {
+        "width": 1280,
+        "height": 820,
+        "min_size": (420, 640),
+        "background_color": "#080A0F",
+        "text_select": True,
+        "confirm_close": False,
+    }
+    start_kwargs: dict[str, object] = {}
+
+    # Both entry points get the flag when they support it: whichever version is
+    # installed, the profile is persistent and never runs in private mode.
+    for name, value in (("private_mode", False), ("storage_path", storage_dir)):
+        if _accepts(webview.create_window, name):
+            window_kwargs[name] = value
+        if _accepts(webview.start, name):
+            start_kwargs[name] = value
+
+    window = webview.create_window(APP_NAME, target, **window_kwargs)
 
     def _guard(_window=None) -> None:
         """Block navigation away from the official HTTPS origin."""
@@ -86,7 +114,7 @@ def main() -> None:
     except Exception:
         pass  # older pywebview builds: the validated start URL still applies
 
-    webview.start(private_mode=False, storage_path=storage_dir)
+    webview.start(**start_kwargs)
 
 
 if __name__ == "__main__":

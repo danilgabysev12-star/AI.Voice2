@@ -286,6 +286,15 @@ CREATE INDEX IF NOT EXISTS idx_vip_user ON vip_projects(user_id, created_at DESC
 CREATE INDEX IF NOT EXISTS idx_calls_started ON calls(started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_trial_ip ON trial_claims(ip, created_at);
 CREATE INDEX IF NOT EXISTS idx_verify_phone ON phone_verifications(phone, created_at DESC);
+CREATE TABLE IF NOT EXISTS demo_sites (
+    id            TEXT PRIMARY KEY,
+    slug          TEXT NOT NULL UNIQUE,
+    provider      TEXT NOT NULL DEFAULT 'render',
+    public_url    TEXT NOT NULL DEFAULT '',
+    title         TEXT NOT NULL DEFAULT '',
+    html          TEXT NOT NULL,
+    created_at    TEXT NOT NULL
+);
 """
 
 POSTGRES_SCHEMA = """
@@ -453,6 +462,15 @@ CREATE INDEX IF NOT EXISTS idx_vip_user ON vip_projects(user_id, created_at DESC
 CREATE INDEX IF NOT EXISTS idx_calls_started ON calls(started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_trial_ip ON trial_claims(ip, created_at);
 CREATE INDEX IF NOT EXISTS idx_verify_phone ON phone_verifications(phone, created_at DESC);
+CREATE TABLE IF NOT EXISTS demo_sites (
+    id            TEXT PRIMARY KEY,
+    slug          TEXT NOT NULL UNIQUE,
+    provider      TEXT NOT NULL DEFAULT 'render',
+    public_url    TEXT NOT NULL DEFAULT '',
+    title         TEXT NOT NULL DEFAULT '',
+    html          TEXT NOT NULL,
+    created_at    TEXT NOT NULL
+);
 """
 
 
@@ -663,6 +681,21 @@ async def init_db() -> None:
     else:
         await _init_sqlite()
     log.info("database backend: %s", "postgresql" if settings.is_postgres else "sqlite")
+    # A container filesystem is ephemeral: SQLite inside it is recreated empty
+    # on every restart/deploy, which silently wipes accounts and settings_json.
+    # Postgres (DATABASE_URL -> Neon) or a mounted persistent DATA_DIR is the
+    # only durable setup, so say it loudly instead of failing quietly.
+    if not settings.is_postgres:
+        if settings.is_production:
+            log.warning(
+                "SQLite в production: %s. Файловая система контейнера Render "
+                "эфемерна — задайте DATABASE_URL (Neon/Postgres) или смонтируйте "
+                "постоянный диск и укажите его в DATA_DIR, иначе аккаунты, "
+                "settings_json и демо-сайты исчезнут при перезапуске.",
+                settings.db_path,
+            )
+        else:
+            log.info("SQLite: %s (persistent local file)", settings.db_path)
 
 
 async def fetchone(db, sql: str, params: tuple[Any, ...] = ()) -> Any | None:

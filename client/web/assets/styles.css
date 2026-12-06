@@ -562,6 +562,12 @@ section[id] { scroll-margin-top: 86px; }
 .mockup-form label, .modal label, .admin-card label { font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 7px; }
 .color-row { display: flex; align-items: center; gap: 10px; }
 .color-row input[type="color"] { width: 46px; height: 38px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: rgba(8,10,15,0.55); cursor: pointer; }
+.demo-platform-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 4px; }
+.demo-platform-btn { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; font-size: 11px; font-weight: 600; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; background: rgba(20,25,38,0.5); color: var(--muted); cursor: pointer; transition: .15s; user-select: none; }
+.demo-platform-btn.is-active { border-color: var(--accent); background: rgba(99,102,241,0.12); color: var(--text); }
+.demo-platform-btn:hover { border-color: rgba(255,255,255,0.25); }
+.demo-provider-badge { margin-left: 8px; padding: 1px 6px; font-size: 10px; font-weight: 600; border-radius: 6px;
+  background: rgba(255,255,255,0.07); color: var(--muted); white-space: nowrap; }
 .mockup-form .btn { margin-top: 10px; }
 .form-hint { font-size: 10px; color: var(--muted-2); margin-top: 6px; line-height: 1.5; }
 .mockup-preview { overflow: hidden; display: flex; flex-direction: column; }

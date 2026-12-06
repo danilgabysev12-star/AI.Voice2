@@ -540,6 +540,20 @@
               <input id="mockupAccent" name="accent" type="color" value="#6366F1" aria-label="Акцентный цвет">
               <span class="muted small">Подберём под ваш бренд</span>
             </div>
+            <div class="field">
+              <label class="small muted">Платформа публикации</label>
+              <div class="demo-platform-row" role="radiogroup" aria-label="Платформа для демо-сайта">
+                <label class="demo-platform-btn is-active" data-provider="render" tabindex="0" role="radio" aria-checked="true">
+                  <input type="radio" name="demoProvider" value="render" checked hidden>☁️ AI.Voice Cloud (Render)
+                </label>
+                <label class="demo-platform-btn" data-provider="github_pages" tabindex="0" role="radio" aria-checked="false">
+                  <input type="radio" name="demoProvider" value="github_pages" hidden>🐙 GitHub Pages
+                </label>
+                <label class="demo-platform-btn" data-provider="netlify" tabindex="0" role="radio" aria-checked="false">
+                  <input type="radio" name="demoProvider" value="netlify" hidden>⚡ Netlify
+                </label>
+              </div>
+            </div>
             <button class="btn primary w-full" type="submit" id="mockupGenerate">Сгенерировать демо-макет</button>
             <p class="form-hint">Только визуальный шаблон: формы не отправляются, домен и приём заявок не подключаются.</p>
           </form>

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import secrets
 from contextlib import asynccontextmanager
 
 import httpx
@@ -23,7 +24,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .catalog import BRAND_NAME, BRAND_TAGLINE, OPENING_PRESETS, PLAN_LIMITS, SERVICE_BY_ID
 from .config import ROOT_DIR, settings
-from .db import fetchone, get_db, get_setting, init_db
+from .db import audit, execute, fetchall, fetchone, get_db, get_setting, init_db, utcnow
+from .deps import get_current_user
 from .ratelimit import limiter
 from .routers import (
     admin,
@@ -41,7 +43,16 @@ from .routers import (
     voice_tts,
 )
 from .seed import configured_password, ensure_superadmin
-from .services import admin_password, call_sessions, model_router, phone_bridge, sip, tts
+from .security import client_ip
+from .services import (
+    admin_password,
+    call_sessions,
+    demo_hosting,
+    model_router,
+    phone_bridge,
+    sip,
+    tts,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -243,6 +254,11 @@ async def health():
         "tts_elevenlabs_error": tts.elevenlabs_last_error() or None,
         "sip_configured": sip.status()["configured"],
         "phone_bridge": phone_bridge.stats(),
+        # Persistence diagnostics: db_persistent=false means the container
+        # filesystem is ephemeral and accounts/settings will not survive a
+        # restart — set DATABASE_URL (Neon/Postgres) or a mounted DATA_DIR.
+        "db_backend": settings.db_backend,
+        "db_persistent": settings.db_persistent,
     }
 
 
@@ -338,7 +354,11 @@ async def public_demo(demo_id: str, db=Depends(get_db)):
     """
     if not DEMO_ID_RE.match(demo_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Демо не найдено")
-    row = await fetchone(db, "SELECT html FROM mockups WHERE id = ?", (demo_id,))
+    # Persistent demo storage comes first: /demo/<slug> must resolve after a
+    # restart, a deploy or a Render cold start, not only inside one process.
+    row = await fetchone(db, "SELECT html FROM demo_sites WHERE slug = ?", (demo_id,))
+    if row is None:
+        row = await fetchone(db, "SELECT html FROM mockups WHERE id = ?", (demo_id,))
     if row is None:
         row = await fetchone(db, "SELECT html FROM vip_projects WHERE id = ?", (demo_id,))
     if row is None:
@@ -395,14 +415,16 @@ async def robots():
 @app.post("/api/demos")
 async def create_demo(
     request: Request,
+    user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """Save arbitrary HTML as a shareable demo site and return /demo/{id} URL."""
-    from ..db import execute as _exec, utcnow as _now, audit as _audit
-    from ..deps import get_current_user as _get_user
-    from ..security import client_ip as _cip
+    """Persist a generated demo site and return its permanent public URL.
 
-    user = _get_user(request)
+    ``provider`` is ``render`` (default), ``github_pages`` or ``netlify``.
+    Every demo is written to the ``demo_sites`` table (PostgreSQL/Neon when
+    ``DATABASE_URL`` is set, SQLite otherwise) and never kept in process memory,
+    so a shared ``/demo/<slug>`` link keeps working after restarts and deploys.
+    """
     try:
         body = await request.json()
     except Exception:
@@ -410,20 +432,53 @@ async def create_demo(
 
     html = body.get("html", "")
     title = str(body.get("title", "Демо-сайт AI.Voice"))[:200]
+    slug = str(body.get("slug", "") or secrets.token_urlsafe(8))[:40]
+    provider = str(body.get("provider", "render")).strip().lower()
+    if provider not in ("render", "github_pages", "netlify"):
+        provider = "render"
+
     if not html or not isinstance(html, str) or len(html) < 50:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "HTML слишком короткий или пустой")
-    demo_id = secrets.token_urlsafe(8)
-    await _exec(
+
+    # The canonical link always resolves through our own HTTPS API, so
+    # «Открыть демо-сайт» and the WhatsApp/Telegram buttons never get a 404.
+    local_url = f"{str(request.base_url).rstrip('/')}/demo/{slug}"
+    hosting = await demo_hosting.publish(provider, slug, html)
+    public_url = hosting.get("public_url") or local_url
+
+    await execute(
         db,
-        "INSERT INTO mockups(id, user_id, title, html, created_at) VALUES (?, ?, ?, ?, ?)",
-        (demo_id, user["id"], title, html, _now()),
+        "INSERT INTO demo_sites(id, slug, provider, public_url, title, html, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(slug) DO UPDATE SET provider = excluded.provider, "
+        "public_url = excluded.public_url, title = excluded.title, html = excluded.html",
+        (secrets.token_urlsafe(12), slug, provider, public_url, title, html, utcnow()),
     )
-    await _audit(db, user["id"], "demo.create", f"demo={demo_id}", _cip(request))
+    await audit(db, user["id"], "demo.create", f"demo={slug} provider={provider}", client_ip(request))
     return {
-        "id": demo_id,
-        "url": f"/demo/{demo_id}",
-        "full_url": f"{request.base_url}demo/{demo_id}",
+        "id": slug,
+        "slug": slug,
+        "provider": provider,
+        "url": f"/demo/{slug}",
+        "full_url": public_url,
+        "public_url": public_url,
+        "local_url": local_url,
+        "note": hosting.get("note", ""),
     }
+
+
+@app.get("/api/demos")
+async def list_demos(
+    user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """The most recent demo sites, newest first."""
+    rows = await fetchall(
+        db,
+        "SELECT slug, provider, public_url, title, created_at FROM demo_sites "
+        "ORDER BY created_at DESC LIMIT 50",
+    )
+    return {"demos": [dict(row) for row in rows]}
 
 
 RELEASE_TAG = settings.release_tag

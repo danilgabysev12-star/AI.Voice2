@@ -17,6 +17,27 @@ from dotenv import load_dotenv
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ROOT_DIR = BACKEND_DIR.parent
 ENV_FILE = Path(os.getenv("DVOICE_ENV_FILE", str(ROOT_DIR / ".env")))
+
+
+def _data_dir() -> Path:
+    """Where the SQLite database and voice samples live.
+
+    ``DATA_DIR`` is honoured on purpose: on Render the container filesystem is
+    thrown away on every deploy, so the only way to keep SQLite data is to point
+    this variable at a mounted persistent disk. A relative value is resolved
+    against the project root, an absolute one is used as is.
+    """
+    raw = os.getenv("DATA_DIR", "").strip()
+    if not raw:
+        return BACKEND_DIR / "data"
+    candidate = Path(raw).expanduser()
+    if not candidate.is_absolute():
+        candidate = ROOT_DIR / candidate
+    return candidate.resolve()
+
+
+# Provisional value; re-assigned right after load_dotenv() so a DATA_DIR coming
+# from .env is honoured instead of being frozen before the file is read.
 DATA_DIR = BACKEND_DIR / "data"
 
 
@@ -81,6 +102,11 @@ def _bootstrap_env() -> None:
             "ALLOWED_ORIGINS=",
             "ALLOWED_HOSTS=",
             "TRUST_PROXY=false",
+            "GITHUB_TOKEN=",
+            "GITHUB_PAGES_REPO=",
+            "GITHUB_PAGES_BRANCH=gh-pages",
+            "NETLIFY_TOKEN=",
+            "NETLIFY_SITE_ID=",
             "DATA_DIR=backend/data",
             "",
         ]
@@ -99,6 +125,9 @@ def _bootstrap_env() -> None:
 
 _bootstrap_env()
 load_dotenv(ENV_FILE, override=False)
+
+# Now that .env is loaded, resolve the storage directory exactly once.
+DATA_DIR = _data_dir()
 
 
 def normalize_asyncpg_dsn(raw: str) -> str:
@@ -365,6 +394,15 @@ class Settings:
         )
     )
     trust_proxy: bool = field(default_factory=lambda: _as_bool("TRUST_PROXY", False))
+    github_token: str = field(default_factory=lambda: os.getenv("GITHUB_TOKEN", "").strip())
+    github_pages_repo: str = field(
+        default_factory=lambda: os.getenv("GITHUB_PAGES_REPO", "").strip()
+    )
+    github_pages_branch: str = field(
+        default_factory=lambda: os.getenv("GITHUB_PAGES_BRANCH", "gh-pages").strip() or "gh-pages"
+    )
+    netlify_token: str = field(default_factory=lambda: os.getenv("NETLIFY_TOKEN", "").strip())
+    netlify_site_id: str = field(default_factory=lambda: os.getenv("NETLIFY_SITE_ID", "").strip())
     db_path: Path = field(
         default_factory=lambda: (
             Path(os.getenv("DVOICE_DB_PATH", "")).resolve()
@@ -403,6 +441,23 @@ class Settings:
         return self.database_url.lower().startswith(
             ("postgres://", "postgresql://", "postgresql+asyncpg://")
         )
+
+    @property
+    def db_backend(self) -> str:
+        return "postgresql" if self.is_postgres else "sqlite"
+
+    @property
+    def db_persistent(self) -> bool:
+        """True only when the data survives a container restart.
+
+        Postgres always does. SQLite does not on an ephemeral Render/Heroku
+        filesystem, so the UI and /api/health expose this flag instead of
+        pretending everything is fine.
+        """
+        if self.is_postgres:
+            return True
+        raw = os.getenv("DATA_DIR", "").strip()
+        return bool(raw) and Path(raw).expanduser().is_absolute()
 
     @property
     def database_dsn(self) -> str:
