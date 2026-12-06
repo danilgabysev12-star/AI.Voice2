@@ -1442,8 +1442,10 @@
   function buildSlotNode(slot) {
     const profile = slotProfile(slot.lang, slot.gender);
     const loaded = Boolean(profile && profile.has_reference);
+    const presetAvail = Boolean(slot.preset_available);
+    const hasAudio = loaded || presetAvail;
     const root = document.createElement('div');
-    root.className = 'clone-slot' + (loaded ? ' is-loaded' : '');
+    root.className = 'clone-slot' + (hasAudio ? ' is-loaded' : '');
     root.dataset.lang = slot.lang;
     root.dataset.gender = slot.gender;
 
@@ -1452,8 +1454,14 @@
     const title = document.createElement('strong');
     title.textContent = `${slot.flag} ${slot.label}`;
     const status = document.createElement('span');
-    status.className = 'clone-slot-status' + (loaded ? ' is-loaded' : '');
-    status.textContent = loaded ? 'Образец загружен' : 'Не загружен';
+    status.className = 'clone-slot-status' + (hasAudio ? ' is-loaded' : '');
+    if (loaded) {
+      status.textContent = 'Свой образец загружен';
+    } else if (presetAvail) {
+      status.textContent = 'Живой диктор (готов к работе)';
+    } else {
+      status.textContent = 'Не загружен';
+    }
     head.appendChild(title);
     head.appendChild(status);
 
@@ -1464,7 +1472,7 @@
     const label = document.createElement('label');
     label.className = 'btn ghost sm file-btn';
     label.setAttribute('for', fileId);
-    label.textContent = '⬆ Загрузить образец';
+    label.textContent = '↑ Загрузить образец';
     const input = document.createElement('input');
     input.id = fileId;
     input.type = 'file';
@@ -1480,26 +1488,30 @@
     playBtn.type = 'button';
     playBtn.className = 'btn ghost sm';
     playBtn.textContent = '▶ Послушать';
-    playBtn.disabled = !loaded;
+    playBtn.disabled = !hasAudio;
     playBtn.addEventListener('click', () => playVoiceReference(slot.lang, slot.gender));
 
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'btn ghost sm';
-    delBtn.textContent = 'Удалить';
-    delBtn.disabled = !loaded;
-    delBtn.addEventListener('click', () => deleteVoiceReference(slot.lang, slot.gender));
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'btn ghost sm';
+    resetBtn.textContent = loaded ? 'Сбросить / Удалить' : '';
+    resetBtn.disabled = !loaded;
+    if (loaded) {
+      resetBtn.addEventListener('click', () => deleteVoiceReference(slot.lang, slot.gender));
+    }
 
     actions.appendChild(label);
     actions.appendChild(input);
     actions.appendChild(playBtn);
-    actions.appendChild(delBtn);
+    if (loaded) actions.appendChild(resetBtn);
 
     const note = document.createElement('p');
     note.className = 'field-hint';
     const analysis = (profile && profile.analysis) || {};
     if (loaded && analysis.tempo_wpm) {
       note.textContent = `Образец «${profile.reference_name || 'диктор'}»: темп ≈${analysis.tempo_wpm} слов/мин, тон ≈${analysis.pitch_hz} Гц. ${profile.clone_voice_id ? 'Голос клонирован в ElevenLabs.' : ''}`.trim();
+    } else if (presetAvail) {
+      note.textContent = 'Фрагмент 5–30 секунд (.mp3 / .wav / .ogg): сервер измерит темп и высоту тона и подстроит диктора. Или слушайте встроенный образец.';
     } else {
       note.textContent = 'Фрагмент 5–30 секунд (.mp3 / .wav / .ogg): сервер измерит темп и высоту тона и подстроит диктора.';
     }
@@ -1522,7 +1534,13 @@
     cloneBox.classList.toggle('hidden', active !== 'clone');
     cloneBox.innerHTML = '';
     if (active === 'clone') {
-      SPEAKER_SLOTS.forEach((slot) => cloneBox.appendChild(buildSlotNode(slot)));
+      // Use API-loaded slots (with preset info) merged with hardcoded display data
+      const apiSlots = state.speaker.slots || [];
+      SPEAKER_SLOTS.forEach((displaySlot) => {
+        const apiSlot = apiSlots.find((s) => s.lang === displaySlot.lang && s.gender === displaySlot.gender);
+        const merged = apiSlot ? { ...displaySlot, ...apiSlot } : displaySlot;
+        cloneBox.appendChild(buildSlotNode(merged));
+      });
     }
   }
 
@@ -1693,6 +1711,17 @@
   }
 
   async function playVoiceReference(lang, gender) {
+    const profile = slotProfile(lang, gender);
+    const hasRef = Boolean(profile && profile.has_reference);
+    if (!hasRef) {
+      // Preset: play from public URL
+      const base = API || window.location.origin;
+      const url = `${base}/api/voice/presets/${lang}_${gender}.wav`;
+      const audio = new Audio(url);
+      audio.volume = 1.0;
+      audio.play().catch((e) => toast('Не удалось воспроизвести: ' + (e.message || e), true));
+      return;
+    }
     if (!state.token) { openAuth('login'); return; }
     try {
       const query = `?lang=${encodeURIComponent(lang)}&gender=${encodeURIComponent(gender)}`;

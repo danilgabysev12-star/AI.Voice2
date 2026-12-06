@@ -52,6 +52,8 @@ log = logging.getLogger("dvoice")
 WEB_DIR = settings.client_dir
 ASSETS_DIR = WEB_DIR / "assets"
 DOWNLOADS_DIR = ROOT_DIR / "downloads"
+STATIC_DIR = ROOT_DIR / "backend" / "static"
+VOICE_PRESETS_DIR = STATIC_DIR / "voice_presets"
 PHONE_HTML = WEB_DIR.parent / "phone.html"
 if not PHONE_HTML.is_file():  # packaging fallback: client/web/phone.html
     PHONE_HTML = WEB_DIR / "phone.html"
@@ -530,6 +532,12 @@ if ASSETS_DIR.exists():
     app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
 else:  # pragma: no cover - packaging safety net
     log.warning("Client assets not found at %s", ASSETS_DIR)
+
+# Mount voice presets as static files so /api/voice/presets/{filename} serves them.
+if VOICE_PRESETS_DIR.exists():
+    app.mount("/api/voice/presets", StaticFiles(directory=VOICE_PRESETS_DIR), name="voice_presets")
+else:
+    log.info("No voice_presets directory at %s", VOICE_PRESETS_DIR)
 
 # Voice previews are generated fresh by /api/voice/preview/{voice_key} and are
 # never stored on disk, so the old /audio_previews static mount is gone: a

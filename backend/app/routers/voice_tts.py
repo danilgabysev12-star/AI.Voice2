@@ -1,4 +1,5 @@
-"""Neural voice: Polza AI TTS + edge-tts fallback, MP3 only (no browser TTS)."""
+"""Neural voice: Polza AI TTS + edge-tts fallback, MP3 only (no browser TTS).
+Voice presets from static/voice_presets/ serve as default samples."""
 from __future__ import annotations
 
 import asyncio
@@ -52,6 +53,26 @@ SLOT_DEFS: tuple[tuple[str, str, str], ...] = (
     ("en", "female", "🇺🇸 Английский — Женский диктор"),
 )
 SLOT_LABEL = {(lang, gender): label for lang, gender, label in SLOT_DEFS}
+
+# Path to built-in voice presets (real human speaker samples from open datasets).
+_VOICE_PRESETS_DIR = Path(__file__).resolve().parents[2] / "static" / "voice_presets"
+_PRESET_NAMES = {
+    "ru_male": "🇷🇺 Русский диктор (мужской)",
+    "ru_female": "🇷🇺 Русский диктор (женский)",
+    "en_male": "🇺🇸 English speaker (male)",
+    "en_female": "🇺🇸 English speaker (female)",
+}
+
+
+def _preset_path(lang: str, gender: str) -> Path | None:
+    """Return the path to the built-in voice preset file, or None."""
+    filename = f"{lang}_{gender}.wav"
+    candidate = _VOICE_PRESETS_DIR / filename
+    return candidate if candidate.is_file() else None
+
+
+def _has_preset(lang: str, gender: str) -> bool:
+    return _preset_path(lang, gender) is not None
 
 
 def _is_english(lang: str | None) -> bool:
@@ -453,14 +474,25 @@ async def speaker_styles(
     slots_rows = await _load_slots(db, user)
     slots: list[dict[str, object]] = []
     for lang, gender, label in SLOT_DEFS:
-        slots.append(
-            {
-                "lang": lang,
-                "gender": gender,
-                "label": label,
-                "profile": speaker.profile_payload(slots_rows.get((lang, gender))),
-            }
-        )
+        profile = speaker.profile_payload(slots_rows.get((lang, gender)))
+        slot_info: dict[str, object] = {
+            "lang": lang,
+            "gender": gender,
+            "label": label,
+            "profile": profile,
+        }
+        # Indicate if the slot has a built-in preset available
+        preset_path = _preset_path(lang, gender)
+        if preset_path:
+            slot_info["preset_available"] = True
+            slot_info["preset_name"] = _PRESET_NAMES.get(f"{lang}_{gender}", "Базовый образец")
+            from ..config import settings
+            slot_info["preset_url"] = (
+                f"/api/voice/presets/{lang}_{gender}.wav"
+            )
+        else:
+            slot_info["preset_available"] = False
+        slots.append(slot_info)
     current_style = speaker.DEFAULT_STYLE
     if user:
         current_style = await get_setting(db, f"speaker_style:{user['id']}", speaker.DEFAULT_STYLE)
@@ -658,13 +690,17 @@ async def reference_audio(
     lang: str = Query(default="ru", pattern=r"^(ru|en)$"),
     gender: str = Query(default="male", pattern=r"^(male|female)$"),
 ):
-    """Play back the operator's reference sample for one slot."""
+    """Play back the operator's reference sample or the built-in preset."""
     row = await _load_profile_row(db, user, lang, gender)
     path = Path(str((row or {}).get("reference_path") or ""))
-    if not row or not path.is_file():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Образец не загружен")
-    media = _elevenlabs_media(path.suffix.lower())
-    return FileResponse(path, media_type=media, filename=path.name)
+    if row and path.is_file():
+        media = _elevenlabs_media(path.suffix.lower())
+        return FileResponse(path, media_type=media, filename=path.name)
+    # Fall back to built-in preset if available
+    preset = _preset_path(lang, gender)
+    if preset is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Нет образца для этого слота")
+    return FileResponse(preset, media_type="audio/wav", filename=preset.name)
 
 
 @router.delete("/reference")
