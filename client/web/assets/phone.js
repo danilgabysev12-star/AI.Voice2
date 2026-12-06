@@ -236,9 +236,6 @@
       try { state.source.stop(); } catch (e) { /* already stopped */ }
       state.source = null;
     }
-    if (window.speechSynthesis) {
-      try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
-    }
   }
 
   function playElement(buffer) {
@@ -296,19 +293,18 @@
     });
   }
 
-  function browserSpeak(text) {
-    return new Promise(function (resolve, reject) {
-      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
-        reject(new Error('Синтез речи недоступен'));
-        return;
-      }
-      var utter = new SpeechSynthesisUtterance(String(text));
-      utter.lang = state.lang === 'en' ? 'en-US' : 'ru-RU';
-      utter.rate = 1.05;
-      utter.pitch = 1;
-      utter.onend = function () { resolve(); };
-      utter.onerror = function () { resolve(); };
-      window.speechSynthesis.speak(utter);
+  function ttsError(response) {
+    return response.text().then(function (body) {
+      var message = '';
+      try {
+        var data = JSON.parse(body);
+        if (data) {
+          if (typeof data.detail === 'string') message = data.detail;
+          else if (data.detail && data.detail.message) message = data.detail.message;
+          else if (data.message) message = data.message;
+        }
+      } catch (e) { message = body; }
+      return new Error(String(message || ('TTS ' + response.status)).slice(0, 300));
     });
   }
 
@@ -319,25 +315,32 @@
       speed: 1.12
     };
     if (state.voice) payload.voice = state.voice;
-    return fetch(API + '/api/voice/tts', {
+    /* Unique t=... on every phrase: no browser/CDN may replay an old MP3. */
+    return fetch(API + '/api/voice/tts?t=' + Date.now(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Device-Id': state.deviceId },
       body: JSON.stringify(payload),
       cache: 'no-store',
       credentials: 'omit'
     }).then(function (response) {
-      if (!response.ok) throw new Error('TTS ' + response.status);
+      if (!response.ok) return ttsError(response).then(function (error) { throw error; });
       return response.arrayBuffer();
-    }).then(playBuffer);
+    }).then(function (buffer) {
+      setTalkState('Говорю…', 'speak');
+      return playBuffer(buffer);
+    });
   }
 
   function speak(text) {
     if (!text) return Promise.resolve();
     state.speaking = true;
     stopListening();
-    setTalkState('Говорю…', 'speak');
-    return speakTts(text).catch(function () {
-      return browserSpeak(text).catch(function () { /* silent line */ });
+    setTalkState('Генерирую живой голос…', 'speak');
+    return speakTts(text).catch(function (err) {
+      /* Never fall back to the browser robot: show the server error instead. */
+      setTalkState('Голос недоступен: ' + (err && err.message ? err.message : 'ошибка сервера'));
+      state.speaking = false;
+      return Promise.reject(err);
     }).then(function () {
       state.speaking = false;
     }, function () {

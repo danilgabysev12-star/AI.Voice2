@@ -29,7 +29,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
-  // Voice previews must always reach ElevenLabs: never replay a cached MP3.
+  // Voice previews must always reach Polza.ai: never replay a cached MP3.
   if (url.pathname.startsWith('/audio_previews/')) return;
 
   if (request.mode === 'navigate') {

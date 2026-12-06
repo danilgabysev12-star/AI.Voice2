@@ -247,9 +247,8 @@ POLZA_TTS_VOICES: dict[str, str] = {
 }
 POLZA_TTS_INSTRUCTIONS: dict[str, str] = {
     "ru": (
-        "Говори на чистом русском языке с правильными ударениями, как живой "
-        "дружелюбный менеджер веб-студии по телефону, с естественными "
-        "интонациями и паузами, без акцента и без монотонности."
+        "Говори как живой, спокойный и дружелюбный менеджер российской веб-студии "
+        "по телефону. Чёткие русские ударения, естественные паузы и живая интонация."
     ),
     "en": (
         "Speak naturally like a friendly, confident web studio manager on a "
@@ -369,6 +368,7 @@ async def _polza_tts_speech(text: str, preset: dict[str, str], lang: str) -> byt
         "model": POLZA_TTS_MODEL,
         "input": _polza_speech_text(text, lang),
         "voice": voice,
+        "response_format": "mp3",
         "instructions": POLZA_TTS_INSTRUCTIONS[lang],
     }
     headers = {
@@ -382,7 +382,14 @@ async def _polza_tts_speech(text: str, preset: dict[str, str], lang: str) -> byt
     except Exception as exc:  # noqa: BLE001 - network/timeout -> edge reserve
         _last_polza_tts_error = f"{type(exc).__name__}: {exc}"[:300]
         log.warning("Polza TTS error %s: %s", type(exc).__name__, exc)
+        print(f"[polza-tts] network error: {type(exc).__name__}: {exc}", flush=True)
         raise TtsUnavailable(f"Polza TTS network error: {type(exc).__name__}") from exc
+    print(
+        f"[polza-tts] HTTP {response.status_code} model={POLZA_TTS_MODEL} "
+        f"voice={voice} lang={lang} content-type="
+        f"{response.headers.get('content-type', '')} bytes={len(response.content or b'')}",
+        flush=True,
+    )
     if response.status_code != 200:
         _last_polza_tts_error = f"HTTP {response.status_code}: {response.text[:200]}"
         log.warning("Polza TTS error %s: %s", response.status_code, response.text[:200])
@@ -392,12 +399,15 @@ async def _polza_tts_speech(text: str, preset: dict[str, str], lang: str) -> byt
     except TtsUnavailable as exc:
         _last_polza_tts_error = str(exc)[:300]
         log.warning("Polza TTS payload error: %s", exc)
+        print(f"[polza-tts] payload error: {exc}", flush=True)
         raise
     if len(audio) <= 256:
         _last_polza_tts_error = f"HTTP 200: empty audio ({len(audio)} bytes)"
         log.warning("Polza TTS error 200: empty audio (%s bytes)", len(audio))
+        print(f"[polza-tts] empty audio: {len(audio)} bytes", flush=True)
         raise TtsUnavailable("Polza TTS вернул пустой аудиопоток")
     _last_polza_tts_error = ""
+    print(f"[polza-tts] ok mp3 bytes={len(audio)}", flush=True)
     log.info(
         "Polza TTS ok model=%s voice=%s lang=%s chars=%s bytes=%s",
         POLZA_TTS_MODEL,
@@ -906,6 +916,46 @@ async def synthesize_speech(text: str, **kwargs) -> tuple[bytes, dict[str, str]]
     return await synthesize(text, **kwargs)
 
 
+async def synthesize_polza(
+    text: str,
+    *,
+    voice: str | None = None,
+    lang: str = "ru",
+    speed: float | None = None,
+) -> tuple[bytes, dict[str, str]]:
+    """Strict Polza.ai-only synthesis: no silent fallback to edge-tts.
+
+    The public `/api/voice/tts` route uses this whenever POLZA_API_KEY is set,
+    so the listener always gets the live `openai/gpt-4o-mini-tts` stream. Any
+    failure raises TtsUnavailable and the router answers with a JSON error
+    instead of quietly switching engines.
+    """
+    if not polza_tts_ready():
+        raise TtsUnavailable("POLZA_API_KEY не задан")
+    preset = resolve_voice(voice, lang)
+    wanted = "en" if str(preset.get("lang") or "ru").startswith("en") else "ru"
+    base_text = prepare_speech_text(clean_text(text), wanted) or clean_text(text)
+    spoken = normalize_ru_speech(base_text) if wanted == "ru" else base_text
+    if not spoken.strip(" .,;:!?"):
+        raise TtsInputError("Пустой текст для озвучки")
+    speed_value = max(
+        MIN_SPEED,
+        min(MAX_SPEED, float(speed or (EN_SPEED if wanted == "en" else DEFAULT_SPEED))),
+    )
+    audio = await _polza_tts_speech(spoken, preset, wanted)
+    return audio, {
+        "voice": preset.get("id", ""),
+        "voice_key": preset["key"],
+        "rate": RU_RATE if wanted == "ru" else _percent(None, preset["rate"], -30, 60),
+        "pitch": "+0Hz" if wanted == "ru" else _hz(None, preset["pitch"]),
+        "speed": f"{speed_value:.2f}",
+        "cached": "0",
+        "provider": "polza",
+        "model": POLZA_TTS_MODEL,
+        "mime": "audio/mpeg",
+    }
+
+
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
@@ -1380,8 +1430,9 @@ async def preview_voice(
     A stale MP3 recorded by an older engine (Adam/Charlotte, ElevenLabs RU, ...)
     must never be replayed, so the old preview cache is fully disabled on both
     sides: no file is read, no file is written, and every request renders a
-    brand-new answer (native edge-tts for RU, ElevenLabs for EN). The router
-    additionally answers with Cache-Control: no-store, max-age=0.
+    brand-new answer. With POLZA_API_KEY set the render is strict Polza.ai
+    `openai/gpt-4o-mini-tts` (no fallback); without a key the free edge-tts
+    reserve answers. The router additionally sends Cache-Control: no-store.
 
     `text` is the optional custom phrase typed into the call opener. When it is
     non-empty the clicked voice reads exactly that text; an empty field keeps
@@ -1400,7 +1451,15 @@ async def preview_voice(
     )
     custom_text = str(text or "").strip()[:MAX_TEXT]
     text = custom_text or str(entry.get("preview_text") or "").strip() or fallback_text
-    audio, meta = await synthesize_speech(text, voice=key, lang=wanted, speed=speed_value)
+    if polza_tts_ready():
+        # Strict mode: the preview must be the live Polza stream, never edge-tts.
+        audio, meta = await synthesize_polza(
+            text, voice=key, lang=wanted, speed=speed_value
+        )
+    else:
+        audio, meta = await synthesize_speech(
+            text, voice=key, lang=wanted, speed=speed_value
+        )
     meta = {**meta, "cached": "0"}
     return audio, meta
 

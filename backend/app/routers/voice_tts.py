@@ -46,6 +46,9 @@ def _catalog_payload() -> dict:
         "engine": catalog["engine"],
         "primary": catalog["primary"],
         "fallback": catalog["fallback"],
+        "polza_tts_ready": catalog.get("polza_tts_ready", False),
+        "polza_tts_model": catalog.get("polza_tts_model", ""),
+        "polza_tts_voices": catalog.get("polza_tts_voices", {}),
         "elevenlabs_ready": catalog.get("elevenlabs_ready", False),
         "elevenlabs_model": catalog.get("elevenlabs_model", ""),
         "elevenlabs_settings": catalog.get("elevenlabs_settings", {}),
@@ -67,34 +70,49 @@ async def voices():
 
 
 def _provider_headers(meta: dict[str, str]) -> dict[str, str]:
-    """X-TTS-Provider names the real engine: edge-tts (RU), elevenlabs (EN), fallback.
+    """X-TTS-Provider names the real engine: polza, edge-tts, elevenlabs, kokoro.
 
     The raw engine stays available in X-TTS-Engine so a 200 response can never
-    hide which engine actually produced the bytes. When ElevenLabs is
-    configured but failed on an English phrase, X-TTS-Error carries the reason.
+    hide which engine actually produced the bytes. When Polza.ai is configured
+    but failed, X-TTS-Error carries the reason.
     """
     engine = str(meta.get("provider") or "fallback")
-    provider = engine if engine in {"elevenlabs", "edge-tts", "kokoro"} else "fallback"
+    provider = engine if engine in {"polza", "elevenlabs", "edge-tts", "kokoro"} else "fallback"
     headers = {
         "X-TTS-Provider": provider,
         "X-TTS-Engine": engine,
         "X-TTS-Model": str(meta.get("model", "")),
         "X-TTS-Cached": str(meta.get("cached", "0")),
     }
-    if provider == "fallback" and tts.elevenlabs_ready():
+    if provider == "fallback" and tts.polza_tts_ready():
+        headers["X-TTS-Error"] = (tts.polza_tts_last_error() or "unknown")[:200]
+    elif provider == "fallback" and tts.elevenlabs_ready():
         headers["X-TTS-Error"] = (tts.elevenlabs_last_error() or "unknown")[:200]
     return headers
 
 
 async def _synthesize(text: str, voice: str | None, rate, pitch, lang: str = "ru", speed: float = 1.12) -> Response:
+    strict_polza = tts.polza_tts_ready()
     try:
-        audio, meta = await tts.synthesize_speech(
-            text, voice=voice, rate=rate, pitch=pitch, lang=lang, speed=speed
-        )
+        if strict_polza:
+            # POLZA_API_KEY is set: never hide a Polza failure behind edge-tts.
+            audio, meta = await tts.synthesize_polza(
+                text, voice=voice, lang=lang, speed=speed
+            )
+        else:
+            audio, meta = await tts.synthesize_speech(
+                text, voice=voice, rate=rate, pitch=pitch, lang=lang, speed=speed
+            )
     except tts.TtsInputError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     except tts.TtsUnavailable as exc:
         log.warning("tts unavailable: %s", exc)
+        if strict_polza:
+            detail = (
+                "Polza.ai не отдал живой голос openai/gpt-4o-mini-tts. "
+                f"Причина: {exc}"
+            )
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail) from exc
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "Нейроголос временно недоступен. Попробуйте через минуту.",
@@ -162,6 +180,12 @@ async def preview_voice(
     except tts.TtsInputError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except tts.TtsUnavailable as exc:
+        if tts.polza_tts_ready():
+            raise HTTPException(
+                status.HTTP_502_BAD_GATEWAY,
+                "Polza.ai не отдал живой голос openai/gpt-4o-mini-tts. "
+                f"Причина: {exc}",
+            ) from exc
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "Превью временно недоступно. Попробуйте через минуту.",

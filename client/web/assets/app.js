@@ -242,7 +242,7 @@
     share: readCachedShare(),
     demoHistory: lsGetJSON('dv_demo_history', []),
     transcriptHistory: lsGetJSON('dv_transcript_history', []),
-    audio: { el: null, url: '', line: 0, token: 0, text: '', cache: new Map(), provider: '', noise: null },
+    audio: { el: null, url: '', line: 0, token: 0, text: '', cache: new Map(), provider: '', noise: null, lastError: '', fresh: false },
     reports: { outcome: 'all', tag: 'all', loaded: false, calls: [] },
     currentCall: null,
     vip: { loaded: false },
@@ -1402,6 +1402,9 @@
   function providerLabels(provider) {
     const value = String(provider || '').trim().toLowerCase();
     const ru = (text) => ({ ru: text, en: text });
+    if (value === 'polza') {
+      return { ru: 'Озвучено: Polza.ai · openai/gpt-4o-mini-tts', en: 'Voiced by: Polza.ai · openai/gpt-4o-mini-tts' };
+    }
     if (value === 'elevenlabs') {
       return { ru: 'Озвучено: ElevenLabs Studio', en: 'Voiced by: ElevenLabs Studio' };
     }
@@ -1425,60 +1428,101 @@
 
   // The opener field is the single source of the spoken preview: whatever the
   // user typed there ("Стартовая фраза / шаблон начала звонка") is voiced with
-  // the selected voice and language (native edge-tts for RU, ElevenLabs for EN).
-  // An empty field falls back to the catalog preview line on the server.
+  // the selected voice and language through Polza.ai (no browser robot).
+  // An empty field falls back to the default live preview line.
   function previewTextFromOpener() {
     const field = $('#callOpening');
     return String(field && field.value ? field.value : '').trim().slice(0, 400);
   }
 
+  function livePreviewText() {
+    const custom = previewTextFromOpener();
+    if (custom) return custom;
+    return state.lang === 'en'
+      ? "Hi! I'm calling from AI Voice. How is your day going so far?"
+      : 'Здравствуйте! Это AI.Voice. Смотрите, я звоню вашим клиентам, отвечаю на вопросы и записываю на услугу.';
+  }
+
+  // The only voice path for buttons and calls: a fresh POST to /api/voice/tts
+  // with a unique t=... so neither the browser nor a CDN can replay a stale MP3.
+  // There is deliberately no window.speechSynthesis fallback anywhere in the
+  // client: a server error is shown as text, never hidden behind a robot voice.
+  async function fetchLiveVoice(text, key) {
+    const response = await fetch(`${API}/api/voice/tts?t=${Date.now()}`, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache',
+        Pragma: 'no-cache'
+      },
+      body: JSON.stringify({
+        text: String(text),
+        voice: key || state.voice.key,
+        lang: state.lang,
+        speed: state.voice.speed
+      })
+    });
+    if (!response.ok) {
+      let message = '';
+      try {
+        const raw = await response.text();
+        try {
+          const data = JSON.parse(raw);
+          message = typeof data.detail === 'string'
+            ? data.detail
+            : (data.detail && data.detail.message) || data.message || raw;
+        } catch (_) { message = raw; }
+      } catch (_) { message = ''; }
+      throw new Error(String(message || `HTTP ${response.status}`).slice(0, 300));
+    }
+    state.audio.provider = response.headers.get('X-TTS-Provider') || 'polza';
+    const blob = await response.blob();
+    if (!blob.size) throw new Error('Сервер вернул пустой аудиофайл');
+    return URL.createObjectURL(blob);
+  }
+
   async function playVoicePreview(key, button) {
     const status = $('#voiceTestNote');
     if (button) setBusy(button, true, '…');
+    setVoiceTestState(false);
     let objectUrl = '';
     try {
-      // Anti-cache: a fresh URL on every click so Render/CDN/browser can never
-      // replay an old edge-tts preview instead of the ElevenLabs studio voice.
-      const cacheBust = `t=${Date.now()}`;
-      const customText = previewTextFromOpener();
-      const textQuery = customText ? `text=${encodeURIComponent(customText)}&` : '';
-      const url = /^https?:/.test(key)
-        ? `${key}${key.includes('?') ? '&' : '?'}${cacheBust}`
-        : `${API}/api/voice/preview/${encodeURIComponent(key)}?speed=${state.voice.speed.toFixed(2)}&lang=${state.lang}&${textQuery}${cacheBust}`;
-      let src = url;
-      let provider = '';
-      try {
-        const response = await fetch(url, {
-          cache: 'no-store',
-          headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' }
-        });
-        if (response.ok) {
-          provider = response.headers.get('X-TTS-Provider') || '';
-          const blob = await response.blob();
-          if (blob.size) {
-            objectUrl = URL.createObjectURL(blob);
-            src = objectUrl;
-          }
-        }
-      } catch (_) { /* direct <audio> load is the fallback */ }
-      const labels = providerLabels(provider);
-      if (provider) state.audio.provider = provider;
-      const audio = new Audio(src);
+      if (status) {
+        status.textContent = state.lang === 'en'
+          ? 'Generating live voice…'
+          : 'Генерирую живой голос...';
+      }
+      objectUrl = await fetchLiveVoice(livePreviewText(), key || state.voice.key);
+      const labels = providerLabels(state.audio.provider);
+      const audio = new Audio(objectUrl);
       audio.volume = 1;
+      const cleanup = () => {
+        if (objectUrl) { try { URL.revokeObjectURL(objectUrl); } catch (_) { /* ignore */ } }
+        objectUrl = '';
+      };
       audio.onended = () => {
         setVoiceTestState(false);
-        if (objectUrl) { try { URL.revokeObjectURL(objectUrl); } catch (_) { /* ignore */ } }
+        cleanup();
+      };
+      audio.onerror = () => {
+        setVoiceTestState(false);
+        if (status) status.textContent = 'Ошибка озвучки: браузер не смог воспроизвести MP3.';
+        cleanup();
       };
       setVoiceTestState(true);
       await audio.play();
       if (status) status.textContent = state.lang === 'en' ? labels.en : labels.ru;
       const accountStatus = $('#accountVoiceStatus');
       if (accountStatus) accountStatus.textContent = state.lang === 'en' ? 'Playing…' : 'Играет…';
-    } catch (_) {
+    } catch (err) {
       if (objectUrl) { try { URL.revokeObjectURL(objectUrl); } catch (_) { /* ignore */ } }
-      if (status) status.textContent = state.lang === 'en'
-        ? 'Preview is temporarily unavailable. Try again in a minute.'
-        : 'Превью временно недоступно. Попробуйте через минуту.';
+      const message = err && err.message ? err.message : 'сервер вернул ошибку';
+      if (status) {
+        status.textContent = state.lang === 'en'
+          ? `Voice error: ${message}`
+          : `Ошибка озвучки: ${message}`;
+      }
       toast(state.lang === 'en' ? 'Preview failed' : 'Не удалось воспроизвести превью', true);
     } finally {
       if (button) setBusy(button, false);
@@ -1556,10 +1600,14 @@
       try { audio.pause(); } catch (_) { /* ignore */ }
       audio.src = '';
     }
+    if (state.audio.fresh && state.audio.url) {
+      try { URL.revokeObjectURL(state.audio.url); } catch (_) { /* ignore */ }
+    }
     const line = lineByIndex(state.audio.line);
     state.audio.el = null;
     state.audio.url = '';
     state.audio.text = '';
+    state.audio.fresh = false;
     if (!silent && line && line.callId && line.status === 'speaking') setLineStatus(line, 'listening');
   }
 
@@ -1567,17 +1615,21 @@
     return `${state.lang}|${state.voice.key}|${state.voice.rate}|${state.voice.pitch}|${state.voice.speed}|${text}`;
   }
 
-  async function fetchSpeechUrl(text) {
+  async function fetchSpeechUrl(text, fresh) {
     const key = speechCacheKey(text);
-    const cached = state.audio.cache.get(key);
-    if (cached) return cached;
+    if (!fresh) {
+      const cached = state.audio.cache.get(key);
+      if (cached) return cached;
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 18000);
     let response;
     try {
-      response = await fetch(`${API}/api/voice/tts`, {
+      // fresh=true adds a unique t=... so the click always gets a new stream.
+      response = await fetch(`${API}/api/voice/tts${fresh ? `?t=${Date.now()}` : ''}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' },
+        cache: 'no-store',
         signal: controller.signal,
         body: JSON.stringify({
           text: String(text),
@@ -1591,11 +1643,24 @@
     } finally {
       clearTimeout(timer);
     }
-    if (!response.ok) throw new Error(`tts ${response.status}`);
+    if (!response.ok) {
+      let message = '';
+      try {
+        const raw = await response.text();
+        try {
+          const data = JSON.parse(raw);
+          message = typeof data.detail === 'string'
+            ? data.detail
+            : (data.detail && data.detail.message) || data.message || raw;
+        } catch (_) { message = raw; }
+      } catch (_) { message = ''; }
+      throw new Error(String(message || `TTS ${response.status}`).slice(0, 300));
+    }
     state.audio.provider = response.headers.get('X-TTS-Provider') || 'server';
     const blob = await response.blob();
-    if (!blob.size) throw new Error('tts empty');
+    if (!blob.size) throw new Error('Сервер вернул пустой аудиофайл');
     const url = URL.createObjectURL(blob);
+    if (fresh) return url;
     state.audio.cache.set(key, url);
     while (state.audio.cache.size > 64) {
       const oldest = state.audio.cache.keys().next().value;
@@ -1606,24 +1671,30 @@
     return url;
   }
 
-  async function playText(text, lineIndex, force) {
+  async function playText(text, lineIndex, force, fresh) {
     if (!text) return false;
     if (!force && !$('#ttsToggle').checked) return false;
     if (!force && lineIndex !== state.dial.active) return false;
     stopAudio(true);
     const token = state.audio.token;
+    state.audio.lastError = '';
     try {
-      const url = await fetchSpeechUrl(text);
+      const url = await fetchSpeechUrl(text, Boolean(fresh));
       if (token !== state.audio.token) return false;
       const audio = new Audio(url);
       state.audio.el = audio;
       state.audio.url = url;
       state.audio.text = text;
       state.audio.line = lineIndex || 0;
+      state.audio.fresh = Boolean(fresh);
       const line = lineByIndex(lineIndex);
       if (line) setLineStatus(line, 'speaking');
       audio.onended = () => {
         if (state.audio.el === audio) {
+          if (state.audio.fresh) {
+            try { URL.revokeObjectURL(url); } catch (_) { /* ignore */ }
+            state.audio.fresh = false;
+          }
           state.audio.el = null;
           state.audio.url = '';
           if (line && line.status === 'speaking') setLineStatus(line, 'listening');
@@ -1631,7 +1702,8 @@
       };
       await audio.play();
       return true;
-    } catch (_) {
+    } catch (err) {
+      state.audio.lastError = err && err.message ? err.message : 'сервер вернул ошибку';
       if (lineIndex) {
         const line = lineByIndex(lineIndex);
         if (line && line.status === 'speaking') setLineStatus(line, 'listening');
@@ -1647,11 +1719,13 @@
     button.classList.toggle('playing', Boolean(playing));
     if (!note) return;
     if (playing) {
-      const provider = state.audio.provider === 'elevenlabs'
-        ? 'ElevenLabs Studio'
-        : (state.audio.provider === 'silero' || state.audio.provider === 'silero-v3_en'
-          ? 'Silero, локальный CPU'
-          : (state.audio.provider === 'kokoro' ? 'Kokoro, локальный CPU' : 'Microsoft Edge, нативный русский'));
+      const provider = state.audio.provider === 'polza'
+        ? 'Polza.ai · openai/gpt-4o-mini-tts'
+        : (state.audio.provider === 'elevenlabs'
+          ? 'ElevenLabs Studio'
+          : (state.audio.provider === 'silero' || state.audio.provider === 'silero-v3_en'
+            ? 'Silero, локальный CPU'
+            : (state.audio.provider === 'kokoro' ? 'Kokoro, локальный CPU' : 'Microsoft Edge, нативный русский')));
       note.textContent = `Играет живой нейроголос (${provider}). Нажмите ещё раз для остановки.`;
     }
   }
@@ -1664,16 +1738,22 @@
       return;
     }
     readVoiceControls();
-    $('#voiceTestNote').textContent = state.lang === 'en' ? 'Synthesizing a live phrase on the server…' : 'Синтезируем живую фразу на сервере…';
-    const customText = previewTextFromOpener();
-    const text = customText || (state.lang === 'en'
-      ? "Hi! I'm calling from AI Voice. How is your day going so far?"
-      : 'Здравствуйте! Это AI.Voice. Смотрите, я звоню вашим клиентам, отвечаю на вопросы и записываю на услугу.');
-    const ok = await playText(text, 0, true);
+    $('#voiceTestNote').textContent = state.lang === 'en'
+      ? 'Generating live voice…'
+      : 'Генерирую живой голос...';
+    // fresh=true: no client cache, unique t=... on every click.
+    const ok = await playText(livePreviewText(), 0, true, true);
     setVoiceTestState(ok);
-    $('#voiceTestNote').textContent = ok
-      ? (state.lang === 'en' ? 'Voice is live. Check pace and pitch before the call.' : 'Голос звучит. Проверьте темп и тон перед звонком.')
-      : (state.lang === 'en' ? 'Neural voice is temporarily unavailable. Try again in a minute.' : 'Нейроголос временно недоступен. Попробуйте через минуту.');
+    if (ok) {
+      $('#voiceTestNote').textContent = state.lang === 'en'
+        ? 'Voice is live. Check pace and pitch before the call.'
+        : 'Голос звучит. Проверьте темп и тон перед звонком.';
+      return;
+    }
+    const reason = state.audio.lastError || 'сервер вернул ошибку';
+    $('#voiceTestNote').textContent = state.lang === 'en'
+      ? `Voice error: ${reason}`
+      : `Ошибка озвучки: ${reason}`;
   }
 
   /* ---------------- services ---------------- */
