@@ -834,8 +834,11 @@ def _wav_bytes(samples: np.ndarray, sample_rate: int = RU_SAMPLE_RATE) -> bytes:
     return buffer.getvalue()
 
 
-def _to_mp3(wav: bytes, speed: float = 1.0) -> bytes:
-    """Transcode WAV -> MP3 (and apply speed via atempo in the same pass)."""
+def _to_mp3(wav: bytes, speed: float = 1.0, bitrate: str = "128k") -> bytes:
+    """Transcode WAV -> MP3 (and apply speed via atempo in the same pass).
+
+    ``bitrate`` is 128k for normal mode and 64k for the eco mode.
+    """
     exe = _ffmpeg_exe()
     if not exe:
         return b""
@@ -845,7 +848,7 @@ def _to_mp3(wav: bytes, speed: float = 1.0) -> bytes:
     command = [exe, "-hide_banner", "-loglevel", "error", "-f", "wav", "-i", "pipe:0"]
     if filters:
         command += ["-filter:a", ",".join(filters)]
-    command += ["-ac", "1", "-ar", "48000", "-b:a", "128k", "-f", "mp3", "pipe:1"]
+    command += ["-ac", "1", "-ar", "48000", "-b:a", bitrate, "-f", "mp3", "pipe:1"]
     try:
         result = subprocess.run(command, input=wav, capture_output=True, timeout=120)
     except (OSError, subprocess.SubprocessError) as exc:

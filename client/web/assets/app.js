@@ -1695,16 +1695,24 @@
       });
     });
 
-    // 2) Standard hardcoded voices if not already included
-    var stdVoices = currentLang === 'en'
+    // 2) Four fresh studio voices go to the top (RU/EN, male/female).
+    // Old standard voices (Евгений, Ксения, Michael, Heart…) move to the
+    // "Дополнительные голоса (на замену)" block below.
+    var newVoices = currentLang === 'en'
       ? [
-          { key: 'am_michael', label: 'Michael', gender: 'male', lang: 'en' },
-          { key: 'af_heart', label: 'Heart', gender: 'female', lang: 'en' }
+          { key: 'en_male', label: 'EN Мужской', gender: 'male', lang: 'en', desc: 'Студийный мужской диктор' },
+          { key: 'en_female', label: 'EN Женский', gender: 'female', lang: 'en', desc: 'Студийный женский диктор' }
         ]
       : [
-          { key: 'eugene', label: 'Евгений', gender: 'male', lang: 'ru' },
-          { key: 'xenia', label: 'Ксения', gender: 'female', lang: 'ru' }
+          { key: 'ru_male', label: 'RU Мужской', gender: 'male', lang: 'ru', desc: 'Студийный мужской диктор' },
+          { key: 'ru_female', label: 'RU Женский', gender: 'female', lang: 'ru', desc: 'Студийный женский диктор' }
         ];
+    newVoices.forEach(function(v) {
+      if (addedDefaultKeys[v.key]) return;
+      addedDefaultKeys[v.key] = true;
+      defaults.unshift(v);
+    });
+    var stdVoices = [];
     stdVoices.forEach(function(v) {
       if (addedDefaultKeys[v.key]) return;
       addedDefaultKeys[v.key] = true;
@@ -1909,16 +1917,16 @@
     // 2) Standard voices not already in the library catalog
     var standardVoices = currentLang === 'en'
       ? [
-          { key: 'am_michael', label: 'Michael', gender: 'male', lang: 'en', desc: 'Мужской, уверенный' },
-          { key: 'af_heart', label: 'Heart', gender: 'female', lang: 'en', desc: 'Женский, мягкий' },
-          { key: 'liam', label: 'Liam', gender: 'male', lang: 'en', desc: 'Студийный мужской голос' },
-          { key: 'chloe', label: 'Chloe', gender: 'female', lang: 'en', desc: 'Студийный женский голос' }
+          { key: 'am_michael', label: 'Michael', gender: 'male', lang: 'en', desc: 'Старый голос — на замену' },
+          { key: 'af_heart', label: 'Heart', gender: 'female', lang: 'en', desc: 'Старый голос — на замену' },
+          { key: 'liam', label: 'Liam', gender: 'male', lang: 'en', desc: 'Старый голос — на замену' },
+          { key: 'chloe', label: 'Chloe', gender: 'female', lang: 'en', desc: 'Старый голос — на замену' }
         ]
       : [
-          { key: 'eugene', label: 'Евгений', gender: 'male', lang: 'ru', desc: 'Мужской, уверенный — холодные звонки и продажи' },
-          { key: 'xenia', label: 'Ксения', gender: 'female', lang: 'ru', desc: 'Женский, мягкий — входящие звонки и сервис' },
-          { key: 'artem', label: 'Артём', gender: 'male', lang: 'ru', desc: 'Студийный мужской голос' },
-          { key: 'alina', label: 'Алина', gender: 'female', lang: 'ru', desc: 'Студийный женский голос' }
+          { key: 'eugene', label: 'Евгений', gender: 'male', lang: 'ru', desc: 'Старый голос — на замену' },
+          { key: 'xenia', label: 'Ксения', gender: 'female', lang: 'ru', desc: 'Старый голос — на замену' },
+          { key: 'artem', label: 'Артём', gender: 'male', lang: 'ru', desc: 'Старый голос — на замену' },
+          { key: 'alina', label: 'Алина', gender: 'female', lang: 'ru', desc: 'Старый голос — на замену' }
         ];
     standardVoices.forEach(function(v) {
       var k = v.key;
@@ -1930,8 +1938,8 @@
     // Remove the current main card from additional list
     if (targetIdx !== null && targetIdx !== undefined) {
       var currentKey = currentLang === 'en'
-        ? (targetIdx === 0 ? 'am_michael' : targetIdx === 1 ? 'af_heart' : null)
-        : (targetIdx === 0 ? 'eugene' : targetIdx === 1 ? 'xenia' : null);
+        ? (targetIdx === 0 ? 'en_male' : targetIdx === 1 ? 'en_female' : null)
+        : (targetIdx === 0 ? 'ru_male' : targetIdx === 1 ? 'ru_female' : null);
       if (currentKey && addedKeys[currentKey]) {
         additional = additional.filter(function(v) { return v.key !== currentKey; });
         delete addedKeys[currentKey];
@@ -2113,6 +2121,31 @@
     } catch (_) { /* the choice is already saved locally */ }
   }
 
+  /* Eco mode (default ON for weak devices): no heavy blur/shadow/animations,
+     compact audio bitrate and max_tokens=180. Persisted in localStorage. */
+  function isEcoMode() {
+    return document.documentElement.classList.contains('eco-mode');
+  }
+  function applyEcoMode(on) {
+    document.documentElement.classList.toggle('eco-mode', on);
+    const btn = $('#ecoModeBtn');
+    if (btn) {
+      btn.textContent = on ? '🌱 Эко-режим' : '⚡ Обычный режим';
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+  function initEcoMode() {
+    let stored = null;
+    try { stored = localStorage.getItem('dvoice_eco_mode'); } catch (_) {}
+    applyEcoMode(stored === null ? true : stored === '1');
+    const btn = $('#ecoModeBtn');
+    if (btn) btn.addEventListener('click', () => {
+      const next = !isEcoMode();
+      applyEcoMode(next);
+      try { localStorage.setItem('dvoice_eco_mode', next ? '1' : '0'); } catch (_) {}
+    });
+  }
+
   async function humanizeOpening() {
     const field = $('#callOpening');
     const button = $('#humanizeBtn');
@@ -2137,7 +2170,9 @@
           style: speakerStyleKey(),
           lang: state.lang,
           auto_breath: autoBreathEnabled(),
-          use_llm: true
+          use_llm: true,
+          eco: isEcoMode(),
+          max_tokens: isEcoMode() ? 180 : 500
         }
       });
       field.value = String(data.text || text).slice(0, 400);
@@ -5482,6 +5517,8 @@
     $('#heroVoiceBtn').addEventListener('click', testVoice);
     if ($('#editTextBtn')) $('#editTextBtn').addEventListener('click', editCallOpeningText);
     if ($('#intonateTextBtn')) $('#intonateTextBtn').addEventListener('click', intonateCallOpeningText);
+    if ($('#humanizeBtn')) $('#humanizeBtn').addEventListener('click', humanizeOpening);
+    initEcoMode();
 
     // Voice upload button handler
     var uploadBtn = $('#voiceUploadBtn');

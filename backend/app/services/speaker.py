@@ -481,6 +481,7 @@ async def humanize_text(
     *,
     use_llm: bool = True,
     auto_breath: bool = True,
+    max_tokens: int | None = None,
 ) -> dict[str, object]:
     """Rewrite a dry script into live narrator markup.
 
@@ -525,7 +526,7 @@ async def humanize_text(
                 },
             ],
             temperature=0.35,
-            max_tokens=min(1400, max(300, len(source))),
+            max_tokens=max_tokens or min(1400, max(300, len(source))),
             timeout=25.0,
             reasoning="off",
         )

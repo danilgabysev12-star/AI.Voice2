@@ -259,6 +259,8 @@ class HumanizeRequest(StrictModel):
     lang: str = Field(default="ru", pattern=r"^(ru|en)$")
     auto_breath: bool = True
     use_llm: bool = True
+    eco: bool = True
+    max_tokens: int = Field(default=180, ge=60, le=1400)
 
     @field_validator("text")
     @classmethod

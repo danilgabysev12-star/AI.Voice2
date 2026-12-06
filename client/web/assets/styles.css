@@ -1547,6 +1547,22 @@ body.ban-active { overflow: hidden; }
 .humanize-bar .btn { flex: 0 1 auto; }
 .humanize-bar .switch-label { font-size: 11.5px; }
 #humanizeBtn.is-busy { opacity: 0.6; cursor: progress; }
+
+/* ---------- Eco mode (🌱): cheap rendering on weak devices ---------- */
+html.eco-mode *,
+html.eco-mode *::before,
+html.eco-mode *::after {
+  animation: none !important;
+  transition: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+html.eco-mode *,
+html.eco-mode *::before,
+html.eco-mode *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 #humanizeNote.is-ok { color: #86efac; }
 #humanizeNote.is-error { color: #fca5a5; }
 

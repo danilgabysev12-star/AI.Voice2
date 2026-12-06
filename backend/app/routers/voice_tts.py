@@ -631,6 +631,7 @@ async def humanize_text(
         payload.lang,
         use_llm=payload.use_llm,
         auto_breath=payload.auto_breath,
+        max_tokens=payload.max_tokens,
     )
     log.info(
         "humanize user=%s style=%s engine=%s chars=%s beats=%s",
