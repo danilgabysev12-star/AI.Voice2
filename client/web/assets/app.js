@@ -1467,7 +1467,7 @@
     head.appendChild(title);
     head.appendChild(status);
 
-    // Clicking the card plays the audio AND selects it
+    // Clicking the card plays the audio AND selects it as main voiceover
     root.addEventListener('click', (e) => {
       // Don't trigger if clicking a button inside
       if (e.target.closest('button, label, input')) return;
@@ -1479,6 +1479,8 @@
       root.classList.add('is-selected');
       // Play the audio
       playVoiceReference(slot.lang, slot.gender);
+      // Set as main voiceover (if not already a custom upload)
+      if (!loaded) selectPresetVoice(slot.lang, slot.gender);
     });
 
     const actions = document.createElement('div');
@@ -1570,6 +1572,25 @@
     uploadArea.appendChild(label);
     uploadArea.appendChild(input);
     cloneBox.appendChild(uploadArea);
+
+    // Bright red reset button at the very bottom
+    const resetArea = document.createElement('div');
+    resetArea.className = 'clone-slot-upload-area';
+    resetArea.style.marginTop = '6px';
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'btn ghost sm';
+    resetBtn.textContent = '✕ Сбросить озвучку';
+    resetBtn.style.color = '#ff3b3b';
+    resetBtn.style.borderColor = 'rgba(255, 59, 59, 0.4)';
+    resetBtn.style.fontWeight = '600';
+    resetBtn.style.fontSize = '11.5px';
+    resetBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetVoiceover();
+    });
+    resetArea.appendChild(resetBtn);
+    cloneBox.appendChild(resetArea);
   }
 
   function renderSpeakerStyles() {
@@ -1819,6 +1840,60 @@
       toast('Образец удалён, восстановлен встроенный диктор');
     } catch (_) {
       toast('Не удалось удалить образец', true);
+    }
+  }
+
+  async function selectPresetVoice(lang, gender) {
+    if (!state.token) {
+      openAuth('login');
+      return;
+    }
+    try {
+      const query = `?lang=${encodeURIComponent(lang)}&gender=${encodeURIComponent(gender)}`;
+      const response = await fetch(`${API}/api/voice/select-preset${query}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${state.token}`, 'X-Device-Id': state.deviceId },
+        cache: 'no-store'
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+      // Update the slot profile
+      const idx = (state.speaker.slots || []).findIndex((s) => s.lang === lang && s.gender === gender);
+      if (idx >= 0) state.speaker.slots[idx].profile = data.profile || null;
+      state.speaker.style = 'clone';
+      lsSet('dv_speaker_style', 'clone');
+      renderSpeakerStyles();
+      toast(`🎙 «${data.message || 'Пресет установлен'}»`);
+    } catch (err) {
+      toast(`Не удалось применить голос: ${err && err.message ? err.message : '—'}`, true);
+    }
+  }
+
+  async function resetVoiceover() {
+    if (!state.token) {
+      openAuth('login');
+      return;
+    }
+    if (!confirm('Сбросить все голоса дикторов на стандартные TTS-голоса?')) return;
+    try {
+      const response = await fetch(`${API}/api/voice/reset-voiceover`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${state.token}`, 'X-Device-Id': state.deviceId },
+        cache: 'no-store'
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+      // Clear all slot profiles and reset selection
+      if (Array.isArray(state.speaker.slots)) {
+        state.speaker.slots.forEach((s) => { s.profile = null; });
+      }
+      state.speaker.style = 'live';
+      state.speaker.selectedVoice = 'ru_male';
+      lsSet('dv_speaker_style', 'live');
+      renderSpeakerStyles();
+      toast(data.message || 'Голоса сброшены');
+    } catch (err) {
+      toast(`Ошибка сброса: ${err && err.message ? err.message : '—'}`, true);
     }
   }
 

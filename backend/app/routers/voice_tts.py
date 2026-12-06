@@ -736,3 +736,125 @@ async def delete_reference(
     )
     row = await _load_profile_row(db, user, lang, gender)
     return {"ok": True, "profile": speaker.profile_payload(row)}
+
+
+@router.post("/select-preset")
+@limiter.limit("20/minute")
+async def select_preset(
+    request: Request,
+    user: dict = Depends(get_current_user),
+    db: aiosqlite.Connection = Depends(get_db),
+    lang: str = Query(default="ru", pattern=r"^(ru|en)$"),
+    gender: str = Query(default="male", pattern=r"^(male|female)$"),
+):
+    """Analyze a built-in voice preset and set it as the active speaker profile.
+
+    This reads the WAV file from static/voice_presets/, runs the same
+    reference analysis as for uploaded samples (pitch, tempo, speech rate),
+    and saves the profile so the TTS engine adapts to this speaker style.
+    When ELEVENLABS_API_KEY is set, the preset is also cloned via Instant
+    Voice Cloning for even higher quality.
+    """
+    preset = _preset_path(lang, gender)
+    if preset is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Пресет не найден для этого слота")
+
+    # Analyze the preset file
+    try:
+        analysis = await asyncio.to_thread(speaker.analyze_reference, preset)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    except Exception as exc:
+        log.warning("preset analysis failed: %s", type(exc).__name__)
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Не удалось проанализировать встроенный образец",
+        ) from exc
+
+    style = "clone"
+    profile = speaker.profile_from_analysis(analysis, style, lang)
+    existing = await _load_profile_row(db, user, lang, gender)
+    existing_clone_id = str((existing or {}).get("clone_voice_id") or "")
+    label = SLOT_LABEL[(lang, gender)]
+    clone_voice_id, clone_note = await _elevenlabs_clone(
+        f"{label} · preset", preset, existing_clone_id
+    )
+    await execute(
+        db,
+        _PROFILE_UPSERT,
+        (
+            user["id"],
+            lang,
+            gender,
+            profile["style"],
+            str(preset),
+            f"preset_{lang}_{gender}.wav",
+            json.dumps(analysis, ensure_ascii=False),
+            str(profile["rate"]),
+            str(profile["pitch"]),
+            float(profile["speed"]),
+            str(profile["instructions"]),
+            clone_voice_id,
+            utcnow(),
+        ),
+    )
+    row = await _load_profile_row(db, user, lang, gender)
+    return {
+        "ok": True,
+        "lang": lang,
+        "gender": gender,
+        "profile": speaker.profile_payload(row),
+        "analysis": analysis,
+        "elevenlabs": {
+            "ready": tts.elevenlabs_ready(),
+            "cloned": bool(clone_voice_id),
+            "voice_id": clone_voice_id,
+            "note": clone_note,
+        },
+        "message": (
+            f"Пресет «{_PRESET_NAMES.get(f'{lang}_{gender}', 'диктор')}»: "
+            f"темп ≈{analysis['tempo_wpm']} слов/мин, тон ≈{analysis['pitch_hz']} Гц. "
+            f"Голос подстроен под диктора."
+        ),
+    }
+
+
+@router.post("/reset-voiceover")
+@limiter.limit("10/minute")
+async def reset_voiceover(
+    request: Request,
+    user: dict = Depends(get_current_user),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """Reset all four speaker slots back to their default TTS voices.
+
+    Deletes any uploaded or preset-based profiles and clears
+    ElevenLabs clone references. After this call every TTS request uses
+    the standard Polza.ai / edge-tts voices.
+    """
+    for lang, gender, _ in SLOT_DEFS:
+        row = await _load_profile_row(db, user, lang, gender)
+        if not row:
+            continue
+        saved = Path(str(row.get("reference_path") or ""))
+        if saved.is_file():
+            try:
+                saved.unlink()
+            except OSError:
+                pass
+        try:
+            saved.parent.rmdir()
+        except OSError:
+            pass
+        await execute(
+            db,
+            "UPDATE voice_profiles SET style = 'live', reference_path = '', "
+            "reference_name = '', analysis_json = '', rate = '', pitch = '', "
+            "speed = 1.0, instructions = '', clone_voice_id = '', updated_at = ? "
+            "WHERE user_id = ? AND lang = ? AND gender = ?",
+            (utcnow(), user["id"], lang, gender),
+        )
+    return {
+        "ok": True,
+        "message": "Все голоса дикторов сброшены до стандартных TTS-голосов.",
+    }
