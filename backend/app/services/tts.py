@@ -1,4 +1,4 @@
-"""Speech output: Polza.ai `openai/gpt-4o-mini-tts`, then free edge-tts.
+﻿"""Speech output: Polza.ai `openai/gpt-4o-mini-tts`, then free edge-tts.
 
 Primary engine for both languages is Polza.ai:
 POST https://polza.ai/api/v1/audio/speech with
@@ -507,7 +507,7 @@ KOKORO_EN_VOICES: dict[str, dict[str, str]] = {
         "label": "Heart",
         "gender": "female",
         "accent": "US",
-        "edge": "en-US-AvaMultilingualNeural",
+        "edge": "en-US-EmmaMultilingualNeural",
         "hint": "тёплый живой американский женский",
         "lang_code": "en-us",
     },

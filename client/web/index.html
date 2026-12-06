@@ -189,57 +189,22 @@
             <label for="callOpening">Стартовая фраза / шаблон начала звонка</label>
             <div class="opening-presets" id="openingPresets" aria-label="Пресеты стартовой фразы"></div>
             <textarea id="callOpening" maxlength="400" rows="4" placeholder="С этой фразы агент начнёт звонок. Можно вписать свой текст."></textarea>
-            <div class="humanize-bar">
-              <button class="btn ghost sm" type="button" id="livenBtn">✨ Оживить интонацию</button>
-              <button class="btn ghost sm" type="button" id="humanizeBtn">✨ Расставить живые интонации</button>
-              <label class="switch-label" for="autoBreathToggle"><input type="checkbox" id="autoBreathToggle" checked> Авторазметка дыхания перед озвучкой</label>
-            </div>
-            <p class="field-hint" id="humanizeNote">Живая разметка: короткие запятые и тире « — » вместо долгих пауз, разговорные связки вместо канцелярита. Текст можно отредактировать перед озвучкой.</p>
+            
+            <p class="field-hint" id="humanizeNote">Напишите текст, выберите скорость и язык, нажмите «▶ Послушать».</p>
           </div>
 
-          <div class="field">
-            <label for="voiceSelect">Голос</label>
-            <select id="voiceSelect" class="select">
-              <option value="dmitry">Дмитрий · мужской (onyx)</option>
-              <option value="svetlana">Светлана · женский (nova)</option>
-            </select>
+                    <div class="field">
+            <label>Голос</label>
             <div class="voice-grid compact-grid">
-              <div class="field">
-                <label for="voiceRate">Темп <output id="voiceRateOut">-3%</output></label>
-                <input id="voiceRate" class="range" type="range" min="-10" max="25" step="1" value="-3">
-              </div>
-              <div class="field">
-                <label for="voicePitch">Тон <output id="voicePitchOut">-2 Гц</output></label>
-                <input id="voicePitch" class="range" type="range" min="-20" max="20" step="1" value="-2">
-              </div>
               <div class="field">
                 <label for="voiceSpeed">Скорость <output id="voiceSpeedOut">1.00x</output></label>
                 <input id="voiceSpeed" class="range" type="range" min="1" max="1.45" step="0.05" value="1">
               </div>
             </div>
-            <div class="voice-library" id="voiceLibrary" aria-label="Библиотека голосов"></div>
-            <div class="speaker-style" id="speakerStyle" aria-label="Подача диктора">
-              <span class="speaker-style-title">Подача диктора</span>
-              <div class="style-presets" id="stylePresets" role="group" aria-label="Пресеты живой разговорной речи">
-                <button type="button" class="style-btn is-active" data-style="live" aria-pressed="true">
-                  <strong>🎙 Живой разговорный</strong>
-                  <span>как в YouTube-роликах: тёплый темп, микропаузы, дружелюбная интонация</span>
-                </button>
-                <button type="button" class="style-btn" data-style="manager" aria-pressed="false">
-                  <strong>📞 Уверенный менеджер</strong>
-                  <span>телефонный звонок: чёткая дикция, спокойный деловой тон без пафоса</span>
-                </button>
-                <button type="button" class="style-btn" data-style="clone" aria-pressed="false">
-                  <strong>🎧 Клонированный образец диктора</strong>
-                  <span>подстраивает темп и тон под ваш загруженный образец голоса</span>
-                </button>
-              </div>
-              <div class="clone-slots" id="cloneUpload" aria-label="Голоса дикторов"></div>
-            </div>
+            <div class="voice-cards" id="voiceCards" aria-label="Голоса дикторов"></div>
             <div class="voice-test">
-              <button class="btn ghost sm" type="button" id="voicePreviewBtn">▶ Послушать голос</button>
-              <button class="btn ghost sm" type="button" id="voiceTestBtn">🔊 Прослушать голос</button>
-              <p class="field-hint" id="voiceTestNote">Звук синтезируется на сервере: Polza.ai openai/gpt-4o-mini-tts (RU: verse / shimmer, EN: ash / nova, темп 1.05x), при загруженном образце — клонированный голос ElevenLabs. Превью генерируется заново при каждом прослушивании, без кэша. Браузерный робот не используется.</p>
+              <button class="btn primary sm" type="button" id="voicePreviewBtn">▶ Послушать</button>
+              <p class="field-hint" id="voiceTestNote">Живой голос: Polza.ai openai/gpt-4o-mini-tts (verse / shimmer · ash / nova). Превью генерируется каждый раз заново.</p>
               <p class="field-hint tts-provider" id="ttsProviderNote" hidden></p>
             </div>
           </div>

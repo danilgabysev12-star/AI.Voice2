@@ -276,7 +276,7 @@
   if (!Array.isArray(state.transcriptHistory)) state.transcriptHistory = [];
 
   const PERSIST_FIELDS = new Set([
-    'numbersInput', 'callOpening', 'voiceSelect', 'voiceRate', 'voicePitch', 'voiceSpeed',
+    'numbersInput', 'callOpening', 'voiceSelect', 'voiceSpeed',
     'regionSelect', 'ttsToggle', 'knowledgeInput', 'abScriptA', 'abScriptB', 'abEnabled',
     'supportPrompt', 'callPrompt', 'mockupName', 'mockupNiche', 'mockupAccent',
     'mockupClientPhone', 'vipKind', 'vipName', 'vipNiche', 'vipAccent', 'vipBrief',
@@ -1295,55 +1295,8 @@
     }
   }
 
-  function renderVoiceOptions() {
-    const select = $('#voiceSelect');
-    if (!select) return;
-    if (state.voiceLibrary.length) {
-      const list = state.voiceLibrary.filter((voice) => voiceMatchesLang(voice));
-      const voices = list.length ? list : state.voiceLibrary;
-      select.innerHTML = '';
-      voices.forEach((voice) => {
-        const option = document.createElement('option');
-        option.value = voice.key;
-        const langTag = voice.lang === 'multi' ? state.lang.toUpperCase() : String(voice.lang || 'ru').toUpperCase();
-        const female = String(voice.gender || 'male') === 'female';
-        const genderTag = state.lang === 'en' ? (female ? 'female' : 'male') : (female ? 'жен.' : 'муж.');
-        option.textContent = `${voice.title} · ${langTag} · ${genderTag}`;
-        select.appendChild(option);
-      });
-      if (!voices.some((voice) => voice.key === state.voice.key)) {
-        state.voice.key = voices[0].key;
-        lsSet('dv_voice_key', state.voice.key);
-      }
-      select.value = state.voice.key;
-      renderVoiceLibrary();
-      return;
-    }
-    let voices = state.voices.length
-      ? state.voices
-      : [
-        { key: 'eugene', label: 'Евгений', gender: 'male', lang: 'ru' },
-        { key: 'xenia', label: 'Ксения', gender: 'female', lang: 'ru' },
-        { key: 'am_michael', label: 'Michael', gender: 'male', lang: 'en' },
-        { key: 'af_heart', label: 'Heart', gender: 'female', lang: 'en' }
-      ];
-    const localized = voices.filter((voice) => voiceMatchesLang(voice));
-    if (localized.length) voices = localized;
-    select.innerHTML = '';
-    voices.forEach((voice) => {
-      const option = document.createElement('option');
-      option.value = voice.key;
-      const hint = state.lang === 'en'
-        ? (voice.gender === 'male' ? 'male' : 'female')
-        : (voice.gender === 'male' ? 'мужской' : voice.gender === 'female' ? 'женский' : '');
-      option.textContent = hint ? `${voice.label} · ${hint}` : voice.label;
-      select.appendChild(option);
-    });
-    if (!voices.some((voice) => voice.key === state.voice.key)) {
-      state.voice.key = voices[0] ? voices[0].key : 'eugene';
-      lsSet('dv_voice_key', state.voice.key);
-    }
-    select.value = state.voice.key;
+    function renderVoiceOptions() {
+    renderVoiceCards();
   }
 
   function renderVoiceLibrary() {
@@ -1409,7 +1362,7 @@
     state.voice.key = key;
     if ($('#voiceSelect')) $('#voiceSelect').value = key;
     lsSet('dv_voice_key', key);
-    renderVoiceLibrary();
+    renderVoiceCards();
     const note = $('#voiceTestNote');
     const voice = (state.voiceLibrary || []).find((item) => item.key === key);
     if (note && voice) note.textContent = `${voice.title} — ${voice.description}`;
@@ -1533,64 +1486,106 @@
     return root;
   }
 
-  function renderVoiceCards() {
-    const cloneBox = $('#cloneUpload');
-    if (!cloneBox) return;
-    cloneBox.innerHTML = '';
+    function renderVoiceCards() {
+    var container = $('#voiceCards');
+    if (!container) return;
+    container.innerHTML = '';
 
-    // Render the 4 voice cards
-    const apiSlots = state.speaker.slots || [];
-    SPEAKER_SLOTS.forEach((displaySlot) => {
-      const apiSlot = apiSlots.find((s) => s.lang === displaySlot.lang && s.gender === displaySlot.gender);
-      const merged = apiSlot ? { ...displaySlot, ...apiSlot } : displaySlot;
-      cloneBox.appendChild(buildSlotNode(merged));
+    var defaults = state.lang === 'en'
+      ? [
+          { key: 'am_michael', label: 'Andrew', gender: 'male', lang: 'en' },
+          { key: 'af_heart', label: 'Emma', gender: 'female', lang: 'en' }
+        ]
+      : [
+          { key: 'eugene', label: 'Евгений', gender: 'male', lang: 'ru' },
+          { key: 'xenia', label: 'Ксения', gender: 'female', lang: 'ru' }
+        ];
+
+    var allCards = defaults.slice();
+    var hasCustom = false;
+    var customName = '';
+    (state.speaker.slots || []).forEach(function(slot) {
+      if (slot.profile && slot.profile.has_reference) {
+        hasCustom = true;
+        customName = slot.profile.reference_name || (state.lang === 'en' ? 'My voice' : 'Мой голос');
+      }
+    });
+    if (hasCustom) {
+      allCards.unshift({ key: 'custom', label: customName, gender: '', lang: state.lang, isCustom: true });
+    }
+
+    allCards.forEach(function(voice) {
+      var card = document.createElement('div');
+      card.className = 'voice-card';
+      card.dataset.voice = voice.key;
+      var isCustom = Boolean(voice.isCustom);
+      if (isCustom) card.classList.add('is-custom');
+      if (state.voice.key === voice.key || (isCustom && hasCustom)) card.classList.add('active');
+
+      var head = document.createElement('div');
+      head.className = 'voice-card-head';
+      var title = document.createElement('strong');
+      title.textContent = voice.label;
+      var langTag = document.createElement('span');
+      langTag.className = 'voice-lang';
+      langTag.textContent = (voice.lang || 'ru').toUpperCase();
+      head.append(title, langTag);
+
+      if (isCustom) {
+        var badge = document.createElement('span');
+        badge.className = 'voice-default-badge';
+        badge.textContent = state.lang === 'en' ? 'Active' : 'Активный диктор';
+        head.appendChild(badge);
+      }
+
+      var foot = document.createElement('div');
+      foot.className = 'voice-card-foot';
+      var preview = document.createElement('button');
+      preview.type = 'button';
+      preview.className = 'btn ghost sm voice-preview-btn';
+      preview.textContent = '▶ ' + (state.lang === 'en' ? 'Listen' : 'Послушать');
+      preview.addEventListener('click', function(event) {
+        event.stopPropagation();
+        playVoicePreview(voice.key, preview);
+      });
+      foot.appendChild(preview);
+      card.append(head, foot);
+
+      card.addEventListener('click', function() {
+        selectVoice(voice.key);
+        state.speaker.selectedVoice = voice.key;
+        renderVoiceCards();
+      });
+      container.appendChild(card);
     });
 
-    // Single upload button at the bottom
-    const uploadArea = document.createElement('div');
-    uploadArea.className = 'clone-slot-upload-area';
-    const fileId = 'voiceSampleFile_global';
-    const label = document.createElement('label');
-    label.className = 'btn ghost sm';
-    label.setAttribute('for', fileId);
-    label.textContent = '↑ Загрузить свой образец';
-    label.style.fontSize = '11.5px';
-    const input = document.createElement('input');
-    input.id = fileId;
-    input.type = 'file';
-    input.accept = '.mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg';
-    input.className = 'hidden';
-    input.addEventListener('change', (event) => {
-      const file = event.target.files && event.target.files[0];
-      if (!file) return;
-      // Determine which slot to upload to based on selected voice or first
-      const selected = state.speaker.selectedVoice || 'ru_male';
-      const [lang, gender] = selected.split('_');
-      uploadVoiceSample(file, lang, gender);
-      event.target.value = '';
-    });
-    uploadArea.appendChild(label);
-    uploadArea.appendChild(input);
-    cloneBox.appendChild(uploadArea);
-
-    // Bright red reset button at the very bottom
-    const resetArea = document.createElement('div');
-    resetArea.className = 'clone-slot-upload-area';
-    resetArea.style.marginTop = '6px';
-    const resetBtn = document.createElement('button');
+    var resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'btn ghost sm';
-    resetBtn.textContent = '✕ Сбросить озвучку';
     resetBtn.style.color = '#ff3b3b';
     resetBtn.style.borderColor = 'rgba(255, 59, 59, 0.4)';
     resetBtn.style.fontWeight = '600';
     resetBtn.style.fontSize = '11.5px';
-    resetBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      resetVoiceover();
-    });
-    resetArea.appendChild(resetBtn);
-    cloneBox.appendChild(resetArea);
+    resetBtn.textContent = state.lang === 'en' ? '↺ Reset voice' : '↺ Сбросить голос';
+    resetBtn.addEventListener('click', function() { resetDefaultVoice(); });
+    container.appendChild(resetBtn);
+  }
+
+  function resetDefaultVoice() {
+    state.speaker.selectedVoice = state.lang === 'en' ? 'en_male' : 'ru_male';
+    state.voice.key = state.lang === 'en' ? 'am_michael' : 'eugene';
+    if (Array.isArray(state.speaker.slots)) {
+      state.speaker.slots.forEach(function(s) { s.profile = null; });
+    }
+    if (state.token) {
+      fetch(API + '/api/voice/reset-voiceover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + state.token, 'X-Device-Id': state.deviceId }
+      }).catch(function() {});
+    }
+    lsSet('dv_voice_key', state.voice.key);
+    renderVoiceCards();
+    toast(state.lang === 'en' ? 'Default voice restored' : 'Голос по умолчанию восстановлен');
   }
 
   function renderSpeakerStyles() {
@@ -2076,17 +2071,14 @@
     const select = $('#voiceSelect');
     const selectValue = select ? select.value : '';
     state.voice.key = selectValue || state.voice.key || (state.voiceLibrary[0] ? state.voiceLibrary[0].key : 'eugene');
-    state.voice.rate = Number($('#voiceRate').value);
-    state.voice.pitch = Number($('#voicePitch').value);
+
     state.voice.speed = Number($('#voiceSpeed') ? $('#voiceSpeed').value : NATURAL_SPEED);
     lsSet('dv_voice_key', state.voice.key);
-    lsSet('dv_voice_rate', state.voice.rate);
-    lsSet('dv_voice_pitch', state.voice.pitch);
+
     lsSet('dv_voice_speed', state.voice.speed);
-    $('#voiceRateOut').textContent = `${state.voice.rate >= 0 ? '+' : ''}${state.voice.rate}%`;
-    $('#voicePitchOut').textContent = `${state.voice.pitch >= 0 ? '+' : ''}${state.voice.pitch} Гц`;
+
     if ($('#voiceSpeedOut')) $('#voiceSpeedOut').textContent = `${state.voice.speed.toFixed(2)}x`;
-    renderVoiceLibrary();
+    renderVoiceCards();
   }
 
   /* ---------------- comfort noise (live phone line) ---------------- */
@@ -4911,24 +4903,14 @@
     });
     $$('[data-copy-sbp]').forEach((btn) => btn.addEventListener('click', () => copySbp(btn.dataset.copySbp)));
 
-    $('#voiceSelect').addEventListener('change', readVoiceControls);
-    $('#voiceRate').addEventListener('input', readVoiceControls);
-    $('#voicePitch').addEventListener('input', readVoiceControls);
     if ($('#voiceSpeed')) $('#voiceSpeed').addEventListener('input', readVoiceControls);
-    $('#voiceTestBtn').addEventListener('click', testVoice);
     if ($('#voicePreviewBtn')) $('#voicePreviewBtn').addEventListener('click', () => playVoicePreview(state.voice.key, $('#voicePreviewBtn')));
     if ($('#accountVoicePreview')) $('#accountVoicePreview').addEventListener('click', () => playVoicePreview(state.voice.key, $('#accountVoicePreview')));
     $('#heroVoiceBtn').addEventListener('click', testVoice);
 
-    if ($('#humanizeBtn')) $('#humanizeBtn').addEventListener('click', humanizeOpening);
-    if ($('#livenBtn')) $('#livenBtn').addEventListener('click', livenIntonation);
-    if ($('#autoBreathToggle')) {
-      $('#autoBreathToggle').checked = Boolean(state.speaker.autoBreath);
-      $('#autoBreathToggle').addEventListener('change', (event) => {
-        state.speaker.autoBreath = Boolean(event.target.checked);
-        lsSet('dv_auto_breath', state.speaker.autoBreath ? '1' : '0');
-      });
-    }
+    
+    
+    
     $$('#stylePresets .style-btn').forEach((button) => {
       button.addEventListener('click', () => setSpeakerStyle(button.dataset.style));
     });
