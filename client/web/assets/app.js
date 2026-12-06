@@ -1420,10 +1420,10 @@
   /* ---------------- live speaker direction ---------------- */
   const SPEAKER_STYLES = ['live', 'manager', 'clone'];
   const SPEAKER_SLOTS = [
-    { lang: 'ru', gender: 'male', flag: '🇷🇺', label: 'Русский — Мужской диктор' },
-    { lang: 'ru', gender: 'female', flag: '🇷🇺', label: 'Русский — Женский диктор' },
-    { lang: 'en', gender: 'male', flag: '🇺🇸', label: 'Английский — Мужской диктор' },
-    { lang: 'en', gender: 'female', flag: '🇺🇸', label: 'Английский — Женский диктор' }
+    { lang: 'ru', gender: 'male', flag: '🇷🇺', label: 'Русский — Мужской диктор', preset_available: true },
+    { lang: 'ru', gender: 'female', flag: '🇷🇺', label: 'Русский — Женский диктор', preset_available: true },
+    { lang: 'en', gender: 'male', flag: '🇺🇸', label: 'Английский — Мужской диктор', preset_available: true },
+    { lang: 'en', gender: 'female', flag: '🇺🇸', label: 'Английский — Женский диктор', preset_available: true }
   ];
 
   function speakerStyleKey() {
@@ -1602,8 +1602,19 @@
         lsSet('dv_speaker_style', state.speaker.style);
       }
     } catch (_) {
-      // Offline / cold start: the local presets still work.
+      // Offline / cold start: fallback with preset info
       state.speaker.selectedVoice = state.speaker.selectedVoice || 'ru_male';
+      // If no slot data loaded, create fallback slots with presets assumed available
+      if (!state.speaker.slots || state.speaker.slots.length === 0) {
+        state.speaker.slots = SPEAKER_SLOTS.map((s) => ({
+          lang: s.lang,
+          gender: s.gender,
+          label: s.label,
+          preset_available: true,
+          preset_name: 'Базовый образец',
+          profile: null,
+        }));
+      }
     }
     renderSpeakerStyles();
   }
