@@ -30,6 +30,7 @@ from ..ratelimit import limiter
 from ..schemas import HumanizeRequest, SpeakerStyleRequest, TtsRequest
 from ..security import client_ip
 from ..services import antifraud, speaker, tts, translate
+from ..services import model_router
 
 log = logging.getLogger("voiceai.voice-tts")
 router = APIRouter(prefix="/api/voice", tags=["voice"])
@@ -421,6 +422,71 @@ async def preview_compat(request: Request):
     return await _synthesize(
         PREVIEW_TEXT, settings.tts_voice, settings.tts_rate, settings.tts_pitch
     )
+
+
+# --------------------------------------------------------------------------- #
+# Text editing and intonation: AI tools for the call opener field
+# --------------------------------------------------------------------------- #
+_TEXT_EDIT_PROMPT = (
+    "Ты — корректор текста для речевого синтезатора. Исправь опечатки, "
+    "раскрой числа и символы (₽ → рублей, % → процентов), замени англицизмы "
+    "на русские эквиваленты. Убери эмодзи и лишнюю пунктуацию. "
+    "Верни ТОЛЬКО исправленный текст, без пояснений, без кавычек, без лишних слов."
+)
+
+_TEXT_INTONATION_PROMPT = (
+    "Ты — режиссёр живой речи для нейросетевого диктора. Расставь естественные "
+    "речевые паузы, запятые, тире и интонационные связки. Строго: "
+    "- НЕ используй заглавные буквы внутри слов; "
+    "- НЕ ставь длинные '...' (троеточия); "
+    "- НЕ добавляй лишних слов и пояснений; "
+    "- Используй короткие паузы (запятые, тире) для естественного ритма речи; "
+    "- Верни ТОЛЬКО исправленный текст, без кавычек, без пояснений."
+)
+
+
+@router.post("/text-edit")
+@limiter.limit("20/minute")
+async def text_edit(
+    request: Request,
+    body: dict,
+    user: dict | None = Depends(get_optional_user),
+) -> dict:
+    """Fix typos, expand numbers/symbols in the call opening text."""
+    text = (body.get("text") or "").strip()
+    if not text or len(text) > tts.MAX_TEXT:
+        return {"text": text}
+    result = await model_router.chat(
+        [
+            {"role": "system", "content": _TEXT_EDIT_PROMPT},
+            {"role": "user", "content": text},
+        ],
+        temperature=0.1,
+        max_tokens=500,
+    )
+    return {"text": (result or text).strip()}
+
+
+@router.post("/text-intonate")
+@limiter.limit("20/minute")
+async def text_intonate(
+    request: Request,
+    body: dict,
+    user: dict | None = Depends(get_optional_user),
+) -> dict:
+    """Add natural speech pauses, commas, dashes and intonation links."""
+    text = (body.get("text") or "").strip()
+    if not text or len(text) > tts.MAX_TEXT:
+        return {"text": text}
+    result = await model_router.chat(
+        [
+            {"role": "system", "content": _TEXT_INTONATION_PROMPT},
+            {"role": "user", "content": text},
+        ],
+        temperature=0.2,
+        max_tokens=500,
+    )
+    return {"text": (result or text).strip()}
 
 
 # --------------------------------------------------------------------------- #

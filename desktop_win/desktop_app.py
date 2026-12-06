@@ -1,8 +1,10 @@
-"""AI.Voice desktop shell (pywebview + embedded FastAPI).
+"""AI.Voice desktop shell (embedded FastAPI, no GUI by default).
 
-Build: build_exe.cmd -> dist/VoiceAI.exe
+Build: build_exe.cmd -> dist/AI.Voice.exe
+Portable USB mode: starts the bundled FastAPI backend on 127.0.0.1:8000 silently,
+then opens the browser. Close the terminal to stop. No internet required.
+
 Cloud mode: set VOICEAI_APP_URL=https://your-api.example.com before launch/build.
-Local mode: starts the bundled FastAPI backend on 127.0.0.1:8765.
 """
 from __future__ import annotations
 
@@ -12,10 +14,11 @@ import sys
 import threading
 import time
 import urllib.request
+import webbrowser
 from pathlib import Path
 
 APP_NAME = "AI.Voice"
-PORT = 8765
+PORT = 8000
 FROZEN = bool(getattr(sys, "frozen", False))
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 APP_DATA = Path(os.getenv("APPDATA") or Path.home()) / "VoiceAI"
@@ -53,6 +56,15 @@ def _start_backend(port: int) -> None:
     ).run()
 
 
+def _open_browser(target: str) -> None:
+    """Wait a moment then open the browser so the backend is definitely ready."""
+    time.sleep(1.5)
+    try:
+        webbrowser.open(target)
+    except Exception:
+        pass
+
+
 def main() -> None:
     cloud = (os.getenv("VOICEAI_APP_URL") or "").strip().rstrip("/")
     if cloud:
@@ -61,31 +73,22 @@ def main() -> None:
         port = _free_port(PORT)
         threading.Thread(target=_start_backend, args=(port,), daemon=True).start()
         target = f"http://127.0.0.1:{port}"
-        for _ in range(80):
+        print(f"\n  AI.Voice — http://127.0.0.1:{port}")
+        print("  Close this window to stop.\n")
+        for _ in range(100):
             if _health(target):
                 break
-            time.sleep(0.25)
+            time.sleep(0.2)
 
-    import webview
+    # Open the browser automatically for instant access on a foreign laptop.
+    threading.Thread(target=_open_browser, args=(target,), daemon=True).start()
 
-    # Persistent WebView profile: without it pywebview runs in private mode and
-    # localStorage (token, profile, templates, voice, phone list) is wiped on exit.
-    storage_dir = os.path.join(os.path.expanduser("~"), ".aivoice_profile")
+    # Keep the process alive so the backend stays running.
     try:
-        os.makedirs(storage_dir, exist_ok=True)
-    except OSError:
-        storage_dir = str(APP_DATA)
-
-    webview.create_window(
-        APP_NAME,
-        target,
-        width=1280,
-        height=860,
-        min_size=(390, 640),
-        background_color="#080A0F",
-        text_select=True,
-    )
-    webview.start(private_mode=False, storage_path=storage_dir)
+        while True:
+            time.sleep(60)
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

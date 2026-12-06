@@ -2779,6 +2779,57 @@
       : `Ошибка озвучки: ${reason}`;
   }
 
+  /* ---------------- text editing & intonation buttons ---------------- */
+  async function editCallOpeningText() {
+    const field = $('#callOpening');
+    const status = $('#voiceToolsStatus');
+    if (!field) return;
+    const text = field.value.trim();
+    if (!text) {
+      if (status) status.textContent = '✏️ Введите текст для редакции.';
+      return;
+    }
+    if (status) status.textContent = '✏️ Редактирую...';
+    try {
+      const resp = await fetch(`${API}/api/voice/text-edit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      field.value = data.text || text;
+      if (status) status.textContent = '✏️ Текст отредактирован.';
+    } catch (err) {
+      if (status) status.textContent = `✏️ Ошибка: ${err.message}`;
+    }
+  }
+
+  async function intonateCallOpeningText() {
+    const field = $('#callOpening');
+    const status = $('#voiceToolsStatus');
+    if (!field) return;
+    const text = field.value.trim();
+    if (!text) {
+      if (status) status.textContent = '🎭 Введите текст для расстановки пауз.';
+      return;
+    }
+    if (status) status.textContent = '🎭 Расставляю интонации...';
+    try {
+      const resp = await fetch(`${API}/api/voice/text-intonate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      field.value = data.text || text;
+      if (status) status.textContent = '🎭 Интонации расставлены.';
+    } catch (err) {
+      if (status) status.textContent = `🎭 Ошибка: ${err.message}`;
+    }
+  }
+
   /* ---------------- services ---------------- */
   const ICONS = {
     trial: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h14v5a7 7 0 0 1-14 0V4Z"/><path d="M9 20h6M12 16v4"/></svg>',
@@ -5429,6 +5480,8 @@
     if ($('#voicePreviewBtn')) $('#voicePreviewBtn').addEventListener('click', () => playVoicePreview(state.voice.key, $('#voicePreviewBtn')));
     if ($('#accountVoicePreview')) $('#accountVoicePreview').addEventListener('click', () => playVoicePreview(state.voice.key, $('#accountVoicePreview')));
     $('#heroVoiceBtn').addEventListener('click', testVoice);
+    if ($('#editTextBtn')) $('#editTextBtn').addEventListener('click', editCallOpeningText);
+    if ($('#intonateTextBtn')) $('#intonateTextBtn').addEventListener('click', intonateCallOpeningText);
 
     // Voice upload button handler
     var uploadBtn = $('#voiceUploadBtn');

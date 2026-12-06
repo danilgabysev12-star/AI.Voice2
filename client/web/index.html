@@ -189,6 +189,11 @@
             <label for="callOpening">Стартовая фраза / шаблон начала звонка</label>
             <div class="opening-presets" id="openingPresets" aria-label="Пресеты стартовой фразы"></div>
             <textarea id="callOpening" maxlength="400" rows="4" placeholder="С этой фразы агент начнёт звонок. Можно вписать свой текст."></textarea>
+            <div class="field-row voice-tools">
+              <button class="btn ghost sm" type="button" id="editTextBtn" title="Исправить опечатки, раскрыть числа и символы">✏️ Редакция текста</button>
+              <button class="btn ghost sm" type="button" id="intonateTextBtn" title="Расставить естественные речевые паузы и интонационные связки">🎭 Живая интонация</button>
+              <span class="field-hint" id="voiceToolsStatus"></span>
+            </div>
             
             <p class="field-hint" id="humanizeNote">Напишите текст, выберите скорость и язык, нажмите «▶ Послушать».</p>
           </div>
