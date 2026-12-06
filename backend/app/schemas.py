@@ -134,18 +134,16 @@ class CallStartRequest(StrictModel):
     @field_validator("voice")
     @classmethod
     def _voice(cls, value: str | None) -> str | None:
-        from .services.tts import VOICES, catalog_voices
+        from .services.tts import voice_allowed
 
-        if value is None or value == "":
+        if value is None or not str(value).strip():
             return None
-        allowed = (
-            set(VOICES)
-            | {voice["id"] for voice in VOICES.values()}
-            | {str(item.get("key")) for item in catalog_voices()}
-        )
-        if value not in allowed:
+        token = str(value).strip()
+        # catalog keys/ids + "male"/"female" + the client's speaker tokens
+        # ("custom", "preset_ru_male", ...) all resolve to a real engine voice.
+        if not voice_allowed(token):
             raise ValueError("Выберите голос из библиотеки AI.Voice")
-        return value
+        return token
 
 
 class CallTurnRequest(StrictModel):
@@ -240,19 +238,17 @@ class TtsRequest(StrictModel):
     @field_validator("voice")
     @classmethod
     def _voice(cls, value: str | None) -> str | None:
-        from .services.tts import VOICES, catalog_voices
+        from .services.tts import voice_allowed
 
-        if value is None or value == "":
+        if value is None or not str(value).strip():
             return None
-        allowed = (
-            set(VOICES)
-            | {voice["id"] for voice in VOICES.values()}
-            | {voice.get("polza", "") for voice in VOICES.values()}
-            | {str(item.get("key")) for item in catalog_voices()}
-        )
-        if value not in allowed:
+        token = str(value).strip()
+        # "custom" is the operator's active speaker card; preset_<lang>_<gender>
+        # and <lang>_<gender> address one speaker slot. Both are voiced with the
+        # slot's engine voice and its saved profile, never rejected.
+        if not voice_allowed(token):
             raise ValueError("Выберите голос из библиотеки AI.Voice")
-        return value
+        return token
 
 
 class HumanizeRequest(StrictModel):

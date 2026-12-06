@@ -1,4 +1,4 @@
-﻿"""Speech output: Polza.ai `openai/gpt-4o-mini-tts`, then free edge-tts.
+"""Speech output: Polza.ai `openai/gpt-4o-mini-tts`, then free edge-tts.
 
 Primary engine for both languages is Polza.ai:
 POST https://polza.ai/api/v1/audio/speech with
@@ -896,9 +896,98 @@ async def _fish_speech(text: str) -> bytes:
 # --------------------------------------------------------------------------- #
 # text + voice helpers
 # --------------------------------------------------------------------------- #
+_GENDER_VOICE_KEYS: dict[str, dict[str, str]] = {
+    "ru": {"male": "eugene", "female": "xenia"},
+    "en": {"male": "am_michael", "female": "af_heart"},
+}
+_MALE_TOKENS = {"male", "m", "man", "men", "мужской", "муж", "мужчина"}
+_FEMALE_TOKENS = {"female", "f", "woman", "women", "женский", "жен", "женщина"}
+
+# The client shows the operator's own speaker (an uploaded sample or a copied
+# built-in preset) as a "custom" voice card and can also address a speaker slot
+# directly. Those tokens are not TTS engine names: they resolve to the slot's
+# engine voice plus the persisted speaker profile.
+SPEAKER_TOKEN_ALIASES: frozenset[str] = frozenset(
+    {
+        "custom",
+        "my_voice",
+        "myvoice",
+        "my voice",
+        "my_speaker",
+        "active_speaker",
+        "speaker",
+        "clone_speaker",
+    }
+)
+_SLOT_TOKEN_RE = re.compile(r"^(?:preset_)?(?P<lang>ru|en)_(?P<gender>male|female)$")
+
+
+def speaker_slot(raw: str | None, lang: str = "ru") -> tuple[str, str] | None:
+    """``(lang, gender)`` speaker slot addressed by `raw`, else ``None``.
+
+    ``ru_male`` and ``preset_en_female`` name one slot explicitly. The generic
+    ``custom`` card carries no gender: it resolves to the request language with
+    an empty gender, and the caller picks the slot that really holds a speaker
+    (male by default).
+    """
+    token = str(raw or "").strip().lower()
+    if not token:
+        return None
+    match = _SLOT_TOKEN_RE.match(token)
+    if match:
+        return match.group("lang"), match.group("gender")
+    if token in SPEAKER_TOKEN_ALIASES:
+        return ("en" if str(lang or "ru").lower().startswith("en") else "ru"), ""
+    return None
+
+
+def is_speaker_voice(raw: str | None) -> bool:
+    """True for the ``custom`` card and for ``preset_<lang>_<gender>`` slots."""
+    return speaker_slot(raw) is not None
+
+
+def speaker_voice_key(raw: str | None, lang: str = "ru") -> str | None:
+    """Engine voice of the speaker slot addressed by `raw` (``None`` if not one)."""
+    slot = speaker_slot(raw, lang)
+    if slot is None:
+        return None
+    return _GENDER_VOICE_KEYS[slot[0]][slot[1] or "male"]
+
+
+def voice_allowed(raw: str | None) -> bool:
+    """True when the TTS engine can really speak with `raw` (empty = default).
+
+    Accepts catalog keys and ids, Polza.ai voice ids, the ``male`` / ``female``
+    tokens and the client's speaker tokens (``custom`` plus the
+    ``preset_<lang>_<gender>`` / ``<lang>_<gender>`` slot ids).
+    """
+    value = str(raw or "").strip()
+    if not value:
+        return True
+    if value in VOICES:
+        return True
+    token = value.lower()
+    if token in _MALE_TOKENS or token in _FEMALE_TOKENS:
+        return True
+    if is_speaker_voice(value):
+        return True
+    known = {str(voice.get("id") or "").lower() for voice in VOICES.values()}
+    known |= {str(voice.get("polza") or "").lower() for voice in VOICES.values()}
+    known |= {str(item).lower() for item in POLZA_TTS_VOICES_RU.values()}
+    known |= {str(item).lower() for item in POLZA_TTS_VOICES_EN.values()}
+    if token in known:
+        return True
+    return any(str(item.get("key") or "").lower() == token for item in catalog_voices())
+
+
 def resolve_voice(raw: str | None, lang: str = "ru") -> dict[str, str]:
     value = (raw or "").strip()
     wanted = "en" if (lang or "ru").lower().startswith("en") else "ru"
+    slot_voice = speaker_voice_key(value, wanted)
+    if slot_voice is not None:
+        # "custom" / "ru_male" / "preset_en_female": speak with the slot's own
+        # engine voice; the router applies the persisted speaker profile.
+        value = slot_voice
     entry = catalog_entry(value)
     if entry is not None:
         gender = str(entry.get("gender") or "male")
@@ -985,14 +1074,6 @@ def _hz(raw: str | int | float | None, default: str, low: int = -40, high: int =
 # --------------------------------------------------------------------------- #
 # Central TTS entrypoint: every audio route of the product ends up here
 # --------------------------------------------------------------------------- #
-_GENDER_VOICE_KEYS: dict[str, dict[str, str]] = {
-    "ru": {"male": "eugene", "female": "xenia"},
-    "en": {"male": "am_michael", "female": "af_heart"},
-}
-_MALE_TOKENS = {"male", "m", "man", "men", "мужской", "муж", "мужчина"}
-_FEMALE_TOKENS = {"female", "f", "woman", "women", "женский", "жен", "женщина"}
-
-
 def voice_key_from_gender(value: str | None, lang: str = "ru") -> str | None:
     """Map `male` / `female` (also RU words) to a catalog voice key."""
     token = str(value or "").strip().lower()
@@ -1658,6 +1739,13 @@ async def preview_voice(
     """
     wanted = "en" if str(lang or "ru").startswith("en") else "ru"
     entry = catalog_entry(voice_key, wanted)
+    if entry is None:
+        # "custom" / slot ids mean the operator's own speaker: preview it with
+        # the slot's engine voice instead of failing with "voice not found".
+        slot_voice = speaker_voice_key(voice_key, wanted)
+        if slot_voice is not None:
+            voice_key = slot_voice
+            entry = catalog_entry(voice_key, wanted)
     if entry is None:
         raise TtsInputError("Голос не найден в каталоге")
     key = str(entry.get("key") or voice_key)

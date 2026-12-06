@@ -46,13 +46,30 @@ def safe_url(url: str | None = None) -> str:
 
 
 def _storage_dir() -> str:
-    """Persistent WebView profile directory on the user's disk."""
-    folder = os.path.join(os.path.expanduser("~"), ".aivoice_profile")
-    try:
-        os.makedirs(folder, exist_ok=True)
-        return folder
-    except OSError:
-        return os.path.expanduser("~")
+    """Persistent WebView profile directory on the user's disk.
+
+    localStorage (session token, cabinet state, templates, typed texts) lives in
+    this folder. It must be real user-profile storage and it must be writable,
+    otherwise WebView2 silently falls back to a throw-away profile and the login
+    is lost on every window close. Two standard locations are tried and both are
+    write-probed before use.
+    """
+    local_appdata = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    candidates = [
+        os.path.join(os.path.expanduser("~"), ".aivoice_profile"),
+        os.path.join(local_appdata, "AI.Voice", "profile"),
+    ]
+    for folder in candidates:
+        try:
+            os.makedirs(folder, exist_ok=True)
+            probe = os.path.join(folder, ".write_probe")
+            with open(probe, "w", encoding="utf-8") as handle:
+                handle.write("ok")
+            os.remove(probe)
+            return folder
+        except OSError:
+            continue
+    return os.path.expanduser("~")
 
 
 def _accepts(func, name: str) -> bool:
@@ -87,13 +104,21 @@ def main() -> None:
     }
     start_kwargs: dict[str, object] = {}
 
-    # Both entry points get the flag when they support it: whichever version is
-    # installed, the profile is persistent and never runs in private mode.
+    # Permanent profile, never private mode: localStorage holds the login token
+    # and the cabinet state, and private mode wiped it on every window close.
+    # Both entry points get the flag when they support it, so whichever
+    # pywebview version is bundled the profile stays on disk.
     for name, value in (("private_mode", False), ("storage_path", storage_dir)):
         if _accepts(webview.create_window, name):
             window_kwargs[name] = value
         if _accepts(webview.start, name):
             start_kwargs[name] = value
+    # Hard requirement for the bundled pywebview (6.x): start() accepts both, so
+    # the values are forced even if a probe above ever returns a false negative.
+    if _accepts(webview.start, "private_mode"):
+        start_kwargs.setdefault("private_mode", False)
+    if _accepts(webview.start, "storage_path"):
+        start_kwargs.setdefault("storage_path", storage_dir)
 
     window = webview.create_window(APP_NAME, target, **window_kwargs)
 

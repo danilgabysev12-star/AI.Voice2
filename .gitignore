@@ -37,6 +37,7 @@ dvoice-test-*/
 *.log
 dist/
 build/
+*.spec
 .DS_Store
 client/android/
 client/src-tauri/target/

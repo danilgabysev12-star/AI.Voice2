@@ -1396,6 +1396,41 @@
     en_male: 'am_michael',
     en_female: 'af_heart'
   };
+
+  /* "custom" is only the label of the operator's own speaker card: it is not a
+     TTS voice the engine knows. Every request must send the real slot voice
+     (eugene/xenia/am_michael/af_heart) or the backend answers 422
+     "Выберите голос из библиотеки AI.Voice". */
+  function speakerSlotVoice(slot) {
+    if (!slot || !slot.lang || !slot.gender) return '';
+    return SPEAKER_SLOT_VOICES[`${slot.lang}_${slot.gender}`] || '';
+  }
+
+  function activeSpeakerSlot() {
+    const slots = state.speaker.slots || [];
+    const withRef = slots.filter((s) => s.profile && s.profile.has_reference);
+    const sameLang = (s) => s.lang === state.lang;
+    return (
+      withRef.find(sameLang) ||
+      withRef[0] ||
+      slots.find(sameLang) ||
+      slots[0] ||
+      null
+    );
+  }
+
+  function defaultVoiceKey() {
+    return state.lang === 'en' ? 'am_michael' : 'eugene';
+  }
+
+  function resolveVoiceKey(key) {
+    const raw = String(key || '').trim();
+    if (raw && raw !== 'custom') return raw;
+    const slotVoice = speakerSlotVoice(activeSpeakerSlot());
+    if (slotVoice) return slotVoice;
+    const current = String(state.voice.key || '').trim();
+    return current && current !== 'custom' ? current : defaultVoiceKey();
+  }
   const SPEAKER_SLOTS = [
     { lang: 'ru', gender: 'male', flag: '🇷🇺', label: 'Русский — Мужской диктор', preset_available: true },
     { lang: 'ru', gender: 'female', flag: '🇷🇺', label: 'Русский — Женский диктор', preset_available: true },
@@ -1528,14 +1563,23 @@
     var allCards = defaults.slice();
     var hasCustom = false;
     var customName = '';
+    var customSlot = null;
     (state.speaker.slots || []).forEach(function(slot) {
       if (slot.profile && slot.profile.has_reference) {
         hasCustom = true;
         customName = slot.profile.reference_name || (state.lang === 'en' ? 'My voice' : 'Мой голос');
+        if (!customSlot) customSlot = slot;
       }
     });
     if (hasCustom) {
-      allCards.unshift({ key: 'custom', label: customName, gender: '', lang: state.lang, isCustom: true });
+      allCards.unshift({
+        key: 'custom',
+        label: customName,
+        gender: (customSlot && customSlot.gender) || '',
+        lang: (customSlot && customSlot.lang) || state.lang,
+        slotVoice: speakerSlotVoice(customSlot),
+        isCustom: true
+      });
     }
 
     allCards.forEach(function(voice) {
@@ -1570,14 +1614,18 @@
       preview.textContent = '▶ ' + (state.lang === 'en' ? 'Listen' : 'Послушать');
       preview.addEventListener('click', function(event) {
         event.stopPropagation();
-        playVoicePreview(voice.key, preview);
+        // The typed textarea text is voiced by the card's real speaker voice.
+        playVoicePreview(voice.slotVoice || voice.key, preview, voice.lang);
       });
       foot.appendChild(preview);
       card.append(head, foot);
 
       card.addEventListener('click', function() {
-        selectVoice(voice.key);
-        state.speaker.selectedVoice = voice.key;
+        // Never store the UI label "custom" as the engine voice.
+        selectVoice(voice.slotVoice || voice.key);
+        state.speaker.selectedVoice = voice.slotVoice
+          ? `${voice.lang}_${voice.gender}`
+          : voice.key;
         renderVoiceCards();
       });
       container.appendChild(card);
@@ -1813,7 +1861,12 @@
   async function playVoiceReference(lang, gender) {
     const profile = slotProfile(lang, gender);
     const hasRef = Boolean(profile && profile.has_reference);
-    if (hasRef) {
+    // A built-in preset copied into the slot ("preset_ru_male.wav") is not the
+    // operator's own recording: clicking it must speak the CURRENT textarea
+    // text with this speaker, otherwise the button plays a canned sample.
+    const isPresetProfile = hasRef &&
+      String(profile.reference_name || '').toLowerCase().indexOf('preset_') === 0;
+    if (hasRef && !isPresetProfile) {
       // The operator uploaded this sample: play their own reference file.
       if (!state.token) { openAuth('login'); return; }
       try {
@@ -1834,9 +1887,9 @@
       }
       return;
     }
-    // Built-in preset: voice the operator's CURRENT text with this slot's
-    // language and gender instead of replaying a canned WAV sample.
-    const slotVoice = SPEAKER_SLOT_VOICES[`${lang}_${gender}`] || state.voice.key;
+    // Built-in preset or active speaker: voice the operator's CURRENT text with
+    // this slot's language and gender instead of replaying a canned WAV sample.
+    const slotVoice = resolveVoiceKey(SPEAKER_SLOT_VOICES[`${lang}_${gender}`] || state.voice.key);
     try {
       const url = await fetchLiveVoice(livePreviewText(), slotVoice, lang);
       const audio = new Audio(url);
@@ -2004,7 +2057,8 @@
       },
       body: JSON.stringify({
         text: String(text),
-        voice: key || state.voice.key,
+        // Never send the "custom" UI label: it is not a library voice.
+        voice: resolveVoiceKey(key),
         lang: spokenLang,
         speed: state.voice.speed,
         style: speakerStyleKey(),
@@ -2032,7 +2086,7 @@
     return URL.createObjectURL(blob);
   }
 
-  async function playVoicePreview(key, button) {
+  async function playVoicePreview(key, button, lang) {
     const status = $('#voiceTestNote');
     if (button) setBusy(button, true, '…');
     setVoiceTestState(false);
@@ -2050,7 +2104,9 @@
           ? 'Generating live voice…'
           : 'Генерирую живой голос...';
       }
-      objectUrl = await fetchLiveVoice(livePreviewText(), key || state.voice.key);
+      // The spoken text is read from the textarea at click time, so whatever
+      // the operator typed ("привет" included) is exactly what gets voiced.
+      objectUrl = await fetchLiveVoice(livePreviewText(), resolveVoiceKey(key), lang);
       const audio = new Audio(objectUrl);
       audio.volume = 1;
       const cleanup = () => {
@@ -2076,10 +2132,9 @@
     } catch (err) {
       if (objectUrl) { try { URL.revokeObjectURL(objectUrl); } catch (_) { /* ignore */ } }
       // Last resort only: TTS itself failed, so play the built-in sample.
-      const sel = state.speaker.selectedVoice;
-      if (sel) {
-        const [lang, gender] = sel.split('_');
-        const presetUrl = `${API || window.location.origin}/api/voice/presets/${lang}_${gender}.wav`;
+      const slot = activeSpeakerSlot();
+      if (slot) {
+        const presetUrl = `${API || window.location.origin}/api/voice/presets/${slot.lang}_${slot.gender}.wav`;
         try {
           const audio = new Audio(presetUrl);
           audio.volume = 1;
@@ -2107,6 +2162,9 @@
     const select = $('#voiceSelect');
     const selectValue = select ? select.value : '';
     state.voice.key = selectValue || state.voice.key || (state.voiceLibrary[0] ? state.voiceLibrary[0].key : 'eugene');
+    // Heal a stale "custom" saved by an older build: it is a card label, not a
+    // library voice, so the request would otherwise be rejected with 422.
+    if (state.voice.key === 'custom') state.voice.key = resolveVoiceKey('custom');
 
     state.voice.speed = Number($('#voiceSpeed') ? $('#voiceSpeed').value : NATURAL_SPEED);
     lsSet('dv_voice_key', state.voice.key);
@@ -2206,7 +2264,7 @@
         signal: controller.signal,
         body: JSON.stringify({
           text: String(text),
-          voice: state.voice.key,
+          voice: resolveVoiceKey(state.voice.key),
           lang: state.lang,
           speed: state.voice.speed,
           rate: `${state.voice.rate >= 0 ? '+' : ''}${state.voice.rate}%`,
@@ -2304,28 +2362,9 @@
       return;
     }
 
-    // If a voice preset is selected, play the static WAV directly (instant)
-    const sel = state.speaker.selectedVoice;
-    if (sel) {
-      const [lang, gender] = sel.split('_');
-      const presetUrl = `${API || window.location.origin}/api/voice/presets/${lang}_${gender}.wav`;
-      try {
-        const audio = new Audio(presetUrl);
-        audio.volume = 1;
-        audio.onended = () => setVoiceTestState(false);
-        audio.onerror = () => {
-          setVoiceTestState(false);
-          $('#voiceTestNote').textContent = 'Ошибка воспроизведения пресета';
-        };
-        setVoiceTestState(true);
-        await audio.play();
-        $('#voiceTestNote').textContent = '▶ Играет встроенный образец диктора (мгновенно)';
-        return;
-      } catch (_) {
-        // Fall through to TTS generation
-      }
-    }
-
+    // The hero button speaks exactly what the operator typed in the opener
+    // textarea with the selected speaker. The old static-preset shortcut is
+    // gone on purpose: it played a canned WAV and ignored the typed text.
     readVoiceControls();
     $('#voiceTestNote').textContent = state.lang === 'en'
       ? 'Generating live voice…'

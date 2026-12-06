@@ -268,6 +268,37 @@ def _request_gender(voice: str | None, lang: str) -> str:
     return tts.voice_gender(voice, lang) or "male"
 
 
+async def _speaker_target(
+    db, user: dict | None, voice: str | None, lang: str
+) -> tuple[str | None, str, dict | None]:
+    """Resolve a request voice to ``(engine voice, gender, speaker profile)``.
+
+    A speaker token — the client's ``custom`` card or a ``preset_ru_male`` /
+    ``ru_female`` slot id — means "speak with the operator's own speaker": the
+    matching slot profile (rate, pitch, delivery instructions, clone id) is
+    applied and the slot's engine voice is used, so the text the operator typed
+    is really voiced by the speaker they picked.
+    """
+    wanted = "en" if str(lang or "ru").lower().startswith("en") else "ru"
+    slot = tts.speaker_slot(voice, wanted)
+    if slot is None:
+        gender = _request_gender(voice, wanted)
+        return voice, gender, await _load_profile(db, user, wanted, gender)
+
+    slot_lang, slot_gender = slot
+    profile = await _load_profile(db, user, slot_lang, slot_gender) if slot_gender else None
+    if profile is None:
+        # The generic "custom" card (or a slot without a saved profile): use the
+        # slot that really holds a speaker, male first like resolve_voice.
+        for candidate in ("male", "female"):
+            found = await _load_profile(db, user, slot_lang, candidate)
+            if found:
+                profile, slot_gender = found, candidate
+                break
+    gender = slot_gender or "male"
+    return tts.voice_key_from_gender(gender, slot_lang), gender, profile
+
+
 async def _speakable(text: str, lang: str | None) -> str:
     """EN edition never voices Russian: translate stray Cyrillic first."""
     if _is_english(lang) and translate.has_cyrillic(text):
@@ -284,12 +315,13 @@ async def synthesize(
     db: aiosqlite.Connection = Depends(get_db),
 ):
     await _guard_voice(request, db, user, payload.text)
-    gender = _request_gender(payload.voice, payload.lang)
-    profile = await _load_profile(db, user, payload.lang, gender)
+    voice_key, _gender, profile = await _speaker_target(
+        db, user, payload.voice, payload.lang
+    )
     text = await _speakable(payload.text, payload.lang)
     return await _synthesize(
         text,
-        payload.voice,
+        voice_key,
         payload.rate,
         payload.pitch,
         payload.lang,
@@ -358,12 +390,13 @@ async def synthesize_compat(
 ):
     """Stable public alias requested by the product API: POST /api/tts."""
     await _guard_voice(request, db, user, payload.text)
-    gender = _request_gender(payload.voice, payload.lang)
-    profile = await _load_profile(db, user, payload.lang, gender)
+    voice_key, _gender, profile = await _speaker_target(
+        db, user, payload.voice, payload.lang
+    )
     text = await _speakable(payload.text, payload.lang)
     return await _synthesize(
         text,
-        payload.voice,
+        voice_key,
         payload.rate,
         payload.pitch,
         payload.lang,
