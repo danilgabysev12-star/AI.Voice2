@@ -265,11 +265,18 @@ for _gender, _voice_name in list(POLZA_TTS_VOICES.items()):
         POLZA_TTS_VOICES[_gender] = _upgraded_voice
 POLZA_TTS_INSTRUCTIONS: dict[str, str] = {
     "ru": (
-        "Говори спокойно, тепло и максимально естественно, как реальный живой "
-        "человек в обычном телефонном разговоре, с мягкими интонациями и "
-        "естественными паузами."
+        "Говори как живой, бодрый и искренне заинтересованный парень в реальном "
+        "телефонном разговоре! Делай выразительные интонационные подъёмы на "
+        "вопросах, лёгкие паузы на многоточиях и тире, выделяй голосом важные "
+        "слова, говори с лёгкой улыбкой и живым темпом, абсолютно без "
+        "монотонности диктора или робота."
     ),
-    "en": "Speak naturally like a friendly web studio manager on a phone call.",
+    "en": (
+        "Speak like an energetic, warm, and genuinely engaged human on a real "
+        "phone call! Use natural pitch rises on questions, slight pauses on "
+        "ellipses and dashes, and vocal emphasis—never sound like a flat "
+        "audiobook reader."
+    ),
 }
 # Timeouts for POST /audio/speech. `gpt-4o-mini-tts` answers `200 OK` fast but
 # then keeps the socket open 10-35 s while it renders the MP3, so a 30 s read
@@ -430,9 +437,9 @@ async def _polza_tts_speech(text: str, preset: dict[str, str], lang: str) -> byt
         "input": _polza_speech_text(text, lang),
         "voice": voice,
         "response_format": "mp3",
-        # gpt-4o-mini-tts keeps its natural 1.0x pacing; the style preset is
-        # expressed through `instructions`, not through a synthetic speed-up.
-        "speed": 1.0,
+        # A light 1.04x keeps a lively conversational tempo instead of a slow
+        # audiobook read; the expressive style is carried through `instructions`.
+        "speed": 1.04,
         "instructions": str(
             (preset or {}).get("instructions") or POLZA_TTS_INSTRUCTIONS[lang]
         ),
@@ -579,7 +586,7 @@ _last_request_at = 0.0
 
 VOICE_CATALOG_PATH = Path(__file__).resolve().parents[2] / "voices_catalog.json"
 PREVIEW_DIR = settings.root_dir / "client" / "audio_previews"
-DEFAULT_SPEED = 1.0
+DEFAULT_SPEED = 1.04
 MIN_SPEED = 0.8
 MAX_SPEED = 1.45
 PAUSE_TRIM_ENABLED = False

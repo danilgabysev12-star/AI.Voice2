@@ -137,7 +137,7 @@
     {
       id: 'manager_male',
       label: 'Менеджер Алексей · демо-сайт',
-      text: 'Алло, здравствуйте! Меня Алексей зовут, я менеджер веб-студии. Мы вашу компанию на картах посмотрели — у вас отличные отзывы, но пока нет современного сайта. Мы уже собрали бесплатный макет под вашу нишу — давайте скину ссылку в WhatsApp, посмотрите без обязательств?',
+      text: 'Алло, здравствуйте! Меня Алексей зовут — я из веб-студии. Посмотрел вашу компанию на картах... у вас отличные отзывы, но пока нет сайта! Мы уже собрали бесплатный пример под вашу сферу — давайте скину ссылку в Вотсап, посмотрите без обязательств?',
       text_en: "Hello! My name is Alex, I'm a manager at a web studio. We looked up your company on the maps — great reviews, but no modern website yet. We've already built a free demo site for your niche — can I send you the link on WhatsApp so you can take a look, no strings attached?"
     },
     {
@@ -1531,6 +1531,64 @@
     } finally {
       if (button) { button.disabled = false; button.classList.remove('is-busy'); }
     }
+  }
+
+  /* Instant, fully client-side "live intonation" pass: breathing pauses,
+     em-dashes, exclamations and stress marks for a lively phone read. No
+     network and no LLM, so gpt-4o-mini-tts immediately acts the script out. */
+  const LIVEN_STRESS = {
+    'звонит': 'звонИт', 'звонят': 'звонЯт', 'позвонит': 'позвонИт', 'позвоним': 'позвонИм',
+    'созвонимся': 'созвонИмся', 'договор': 'договОр', 'договоры': 'договОры',
+    'стоимость': 'стОимость', 'каталог': 'каталОг', 'красивее': 'красИвее',
+    'жалюзи': 'жалюзИ', 'эксперт': 'экспЕрт', 'эксперты': 'экспЕрты',
+    'прибыль': 'прИбыль', 'положить': 'положИть', 'начать': 'начАть'
+  };
+
+  function livenIntonation() {
+    const field = $('#callOpening');
+    if (!field) return;
+    let text = String(field.value || '').trim();
+    if (!text) {
+      toast(state.lang === 'en' ? 'Type the script first' : 'Сначала впишите текст стартовой фразы', true);
+      field.focus();
+      return;
+    }
+    text = state.lang === 'en' ? livenEn(text) : livenRu(text);
+    field.value = text.slice(0, 400);
+    saveOpeningForLang(state.lang);
+    persistField(field);
+    toast(state.lang === 'en' ? 'Live intonation added' : 'Интонации оживлены');
+  }
+
+  function livenRu(text) {
+    let t = String(text || '');
+    // Stress marks: uppercase the stressed vowel in common mispronounced words.
+    for (const [wrong, right] of Object.entries(LIVEN_STRESS)) {
+      const re = new RegExp(`(?<![А-Яа-яЁёA-Za-z])${wrong}(?![А-Яа-яЁёA-Za-z])`, 'gi');
+      t = t.replace(re, (match) => {
+        if (match.length > 1 && match === match.toUpperCase()) return right.toUpperCase();
+        if (match[0] === match[0].toUpperCase()) return right[0].toUpperCase() + right.slice(1);
+        return right;
+      });
+    }
+    // Breathing pause right after the greeting when the sentence keeps going.
+    t = t.replace(/([Зз]дравствуйте|[Дд]обрый [дд]ень|[Дд]обрый [вв]ечер|[Дд]оброе [уу]тро|[Аа]лло)!(?!\s*$)/g, '$1!...');
+    // Em-dash before a call-to-action / offer for a dramatic beat.
+    t = t.replace(/(?<!—)\s+(давайте|посмотрите|скину|отправим|пришлём|расскажу|подскажу|предложу|сделаем)\b/gi, ' — $1');
+    // Enthusiastic reveals turn into exclamations.
+    t = t.replace(/(отличные отзывы|нет сайта|бесплатный пример|бесплатный макет|выгодно|бесплатно)([.!?]?)/gi, '$1!');
+    // Tidy accidental duplicates and spacing.
+    t = t.replace(/\.\.\.\.+/g, '...').replace(/([!?])\.\.\./g, '$1...').replace(/\s+/g, ' ').trim();
+    return t;
+  }
+
+  function livenEn(text) {
+    let t = String(text || '');
+    t = t.replace(/([Hh]ello|[Hh]i|[Gg]ood (morning|afternoon|evening))!(?!\s*$)/g, '$1...');
+    t = t.replace(/(?<!—)\s+(can I|let me|I'd|I will|shall we|would you|take a look)\b/gi, ' — $1');
+    t = t.replace(/(great reviews|no website|free demo|free sample)([.!?]?)/gi, '$1!');
+    t = t.replace(/\.\.\.\.+/g, '...').replace(/([!?])\.\.\./g, '$1...').replace(/\s+/g, ' ').trim();
+    return t;
   }
 
   async function uploadVoiceSample(file) {
@@ -4620,6 +4678,7 @@
     $('#heroVoiceBtn').addEventListener('click', testVoice);
 
     if ($('#humanizeBtn')) $('#humanizeBtn').addEventListener('click', humanizeOpening);
+    if ($('#livenBtn')) $('#livenBtn').addEventListener('click', livenIntonation);
     if ($('#autoBreathToggle')) {
       $('#autoBreathToggle').checked = Boolean(state.speaker.autoBreath);
       $('#autoBreathToggle').addEventListener('change', (event) => {
