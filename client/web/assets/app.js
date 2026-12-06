@@ -1571,7 +1571,6 @@
     uploadArea.appendChild(input);
     cloneBox.appendChild(uploadArea);
   }
-  }
 
   function renderSpeakerStyles() {
     const active = speakerStyleKey();
