@@ -76,6 +76,16 @@
     const value = Number(lsGet(key, ''));
     return Number.isFinite(value) ? value : fallback;
   }
+  // Natural pace for the studio voice is 1.0x. The old 1.1x-1.12x default made
+  // the delivery sound rushed and jerky, so stored/cloud values from that era
+  // are migrated once to 1.0 instead of being replayed forever.
+  const NATURAL_SPEED = 1.0;
+  function naturalSpeed(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return NATURAL_SPEED;
+    if (num > NATURAL_SPEED && num <= 1.12) return NATURAL_SPEED;
+    return Math.min(1.45, Math.max(NATURAL_SPEED, num));
+  }
   function readCachedUser() {
     const user = lsGetJSON('aivoice_user', null) || lsGetJSON('dv_user', null);
     return user && typeof user === 'object' && user.phone ? user : null;
@@ -224,7 +234,7 @@
       key: lsGet('dv_voice_key', 'eugene'),
       rate: lsNumber('dv_voice_rate', -3),
       pitch: lsNumber('dv_voice_pitch', -2),
-      speed: lsNumber('dv_voice_speed', 1.12)
+      speed: naturalSpeed(lsNumber('dv_voice_speed', NATURAL_SPEED))
     },
     dial: {
       lines: [],
@@ -242,7 +252,7 @@
     share: readCachedShare(),
     demoHistory: lsGetJSON('dv_demo_history', []),
     transcriptHistory: lsGetJSON('dv_transcript_history', []),
-    audio: { el: null, url: '', line: 0, token: 0, text: '', cache: new Map(), provider: '', noise: null, lastError: '', fresh: false },
+    audio: { el: null, url: '', line: 0, token: 0, text: '', cache: new Map(), provider: '', engine: '', noise: null, lastError: '', fresh: false },
     reports: { outcome: 'all', tag: 'all', loaded: false, calls: [] },
     currentCall: null,
     vip: { loaded: false },
@@ -343,7 +353,7 @@
       if (voice.key) state.voice.key = String(voice.key);
       if (Number.isFinite(Number(voice.rate))) state.voice.rate = Number(voice.rate);
       if (Number.isFinite(Number(voice.pitch))) state.voice.pitch = Number(voice.pitch);
-      if (Number.isFinite(Number(voice.speed))) state.voice.speed = Number(voice.speed);
+      if (Number.isFinite(Number(voice.speed))) state.voice.speed = naturalSpeed(voice.speed);
     }
     if (draft.lang === 'en' || draft.lang === 'ru') state.lang = draft.lang;
     if (draft.opening) state.opening = String(draft.opening);
@@ -465,7 +475,7 @@
       if (voice.key) state.voice.key = String(voice.key);
       if (Number.isFinite(Number(voice.rate))) state.voice.rate = Number(voice.rate);
       if (Number.isFinite(Number(voice.pitch))) state.voice.pitch = Number(voice.pitch);
-      if (Number.isFinite(Number(voice.speed))) state.voice.speed = Number(voice.speed);
+      if (Number.isFinite(Number(voice.speed))) state.voice.speed = naturalSpeed(voice.speed);
       lsSet('dv_voice_key', state.voice.key);
       lsSet('dv_voice_rate', state.voice.rate);
       lsSet('dv_voice_pitch', state.voice.pitch);
@@ -1399,11 +1409,16 @@
     if (accountStatus && voice) accountStatus.textContent = `${voice.title}`;
   }
 
-  function providerLabels(provider) {
-    const value = String(provider || '').trim().toLowerCase();
-    const ru = (text) => ({ ru: text, en: text });
+  function providerLabels(provider, engine) {
+    const raw = String(provider || '').trim();
+    // The server sends the exact engine and voice, e.g.
+    // "Polza gpt-4o-mini-tts (verse)": show it verbatim, never a guess.
+    if (raw && /[()]/.test(raw)) {
+      return { ru: `Озвучено: ${raw}`, en: `Voiced by: ${raw}` };
+    }
+    const value = String(engine || raw || '').trim().toLowerCase();
     if (value === 'polza') {
-      return { ru: 'Озвучено: Polza.ai · openai/gpt-4o-mini-tts', en: 'Voiced by: Polza.ai · openai/gpt-4o-mini-tts' };
+      return { ru: `Озвучено: ${raw || 'Polza.ai · openai/gpt-4o-mini-tts'}`, en: `Voiced by: ${raw || 'Polza.ai · openai/gpt-4o-mini-tts'}` };
     }
     if (value === 'elevenlabs') {
       return { ru: 'Озвучено: ElevenLabs Studio', en: 'Voiced by: ElevenLabs Studio' };
@@ -1424,6 +1439,17 @@
       ru: 'Озвучено: нейроголос сервера',
       en: 'Voiced by: server neural voice'
     };
+  }
+
+  // Real X-TTS-Provider header (engine + exact voice) under the preview button.
+  function setProviderNote(header) {
+    const el = $('#ttsProviderNote');
+    if (!el) return;
+    const value = String(header || '').trim();
+    el.textContent = value
+      ? (state.lang === 'en' ? `Engine: ${value}` : `Движок: ${value}`)
+      : '';
+    el.hidden = !value;
   }
 
   // The opener field is the single source of the spoken preview: whatever the
@@ -1476,7 +1502,9 @@
       } catch (_) { message = ''; }
       throw new Error(String(message || `HTTP ${response.status}`).slice(0, 300));
     }
-    state.audio.provider = response.headers.get('X-TTS-Provider') || 'polza';
+    state.audio.provider = String(response.headers.get('X-TTS-Provider') || '').trim();
+    state.audio.engine = String(response.headers.get('X-TTS-Engine') || 'polza').trim();
+    setProviderNote(state.audio.provider);
     const blob = await response.blob();
     if (!blob.size) throw new Error('Сервер вернул пустой аудиофайл');
     return URL.createObjectURL(blob);
@@ -1494,7 +1522,6 @@
           : 'Генерирую живой голос...';
       }
       objectUrl = await fetchLiveVoice(livePreviewText(), key || state.voice.key);
-      const labels = providerLabels(state.audio.provider);
       const audio = new Audio(objectUrl);
       audio.volume = 1;
       const cleanup = () => {
@@ -1512,7 +1539,9 @@
       };
       setVoiceTestState(true);
       await audio.play();
-      if (status) status.textContent = state.lang === 'en' ? labels.en : labels.ru;
+      // The real X-TTS-Provider (engine + voice) lives on its own small line
+      // under the button; the status line stays a plain status.
+      if (status) status.textContent = state.lang === 'en' ? 'Live voice is playing.' : 'Играет живой голос.';
       const accountStatus = $('#accountVoiceStatus');
       if (accountStatus) accountStatus.textContent = state.lang === 'en' ? 'Playing…' : 'Играет…';
     } catch (err) {
@@ -1535,7 +1564,7 @@
     state.voice.key = selectValue || state.voice.key || (state.voiceLibrary[0] ? state.voiceLibrary[0].key : 'eugene');
     state.voice.rate = Number($('#voiceRate').value);
     state.voice.pitch = Number($('#voicePitch').value);
-    state.voice.speed = Number($('#voiceSpeed') ? $('#voiceSpeed').value : 1.12);
+    state.voice.speed = Number($('#voiceSpeed') ? $('#voiceSpeed').value : NATURAL_SPEED);
     lsSet('dv_voice_key', state.voice.key);
     lsSet('dv_voice_rate', state.voice.rate);
     lsSet('dv_voice_pitch', state.voice.pitch);
@@ -1656,7 +1685,9 @@
       } catch (_) { message = ''; }
       throw new Error(String(message || `TTS ${response.status}`).slice(0, 300));
     }
-    state.audio.provider = response.headers.get('X-TTS-Provider') || 'server';
+    state.audio.provider = String(response.headers.get('X-TTS-Provider') || '').trim();
+    state.audio.engine = String(response.headers.get('X-TTS-Engine') || 'server').trim();
+    setProviderNote(state.audio.provider);
     const blob = await response.blob();
     if (!blob.size) throw new Error('Сервер вернул пустой аудиофайл');
     const url = URL.createObjectURL(blob);
@@ -1714,20 +1745,9 @@
 
   function setVoiceTestState(playing) {
     const button = $('#voiceTestBtn');
-    const note = $('#voiceTestNote');
     if (!button) return;
     button.classList.toggle('playing', Boolean(playing));
-    if (!note) return;
-    if (playing) {
-      const provider = state.audio.provider === 'polza'
-        ? 'Polza.ai · openai/gpt-4o-mini-tts'
-        : (state.audio.provider === 'elevenlabs'
-          ? 'ElevenLabs Studio'
-          : (state.audio.provider === 'silero' || state.audio.provider === 'silero-v3_en'
-            ? 'Silero, локальный CPU'
-            : (state.audio.provider === 'kokoro' ? 'Kokoro, локальный CPU' : 'Microsoft Edge, нативный русский')));
-      note.textContent = `Играет живой нейроголос (${provider}). Нажмите ещё раз для остановки.`;
-    }
+    if (playing) setProviderNote(state.audio.provider);
   }
 
   async function testVoice() {

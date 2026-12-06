@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 import aiosqlite
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -39,8 +40,8 @@ def _catalog_payload() -> dict:
         "library": catalog.get("library", []),
         "default": catalog["default"],
         "defaults": catalog.get("defaults", {}),
-        "speed": catalog.get("speed", 1.12),
-        "speed_en": catalog.get("speed_en", 1.08),
+        "speed": catalog.get("speed", 1.0),
+        "speed_en": catalog.get("speed_en", 1.0),
         "speed_range": catalog.get("speed_range", [1.0, 1.45]),
         "fillers": catalog["fillers"],
         "engine": catalog["engine"],
@@ -69,25 +70,60 @@ async def voices():
     return _catalog_payload()
 
 
-def _provider_headers(meta: dict[str, str]) -> dict[str, str]:
-    """X-TTS-Provider names the real engine: polza, edge-tts, elevenlabs, kokoro.
+def _header_text(value: object, limit: int = 220) -> str:
+    """Header-safe text: no CR/LF, no control chars, no non-latin1 (no Cyrillic)."""
+    text = str(value or "").replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    cleaned = "".join(ch if 32 <= ord(ch) < 127 else "?" for ch in text)
+    return re.sub(r"\s{2,}", " ", cleaned).strip()[:limit]
 
-    The raw engine stays available in X-TTS-Engine so a 200 response can never
-    hide which engine actually produced the bytes. When Polza.ai is configured
-    but failed, X-TTS-Error carries the reason.
+
+def _provider_label(meta: dict[str, str]) -> str:
+    """Exact engine + voice that really produced these bytes.
+
+    Shown verbatim in the UI under the «Прослушать голос» button, so it must
+    name both the engine and the voice: `Polza gpt-4o-mini-tts (verse)`.
+    """
+    engine = str(meta.get("provider") or "fallback")
+    model = str(meta.get("model") or "")
+    if engine == "polza":
+        short_model = model.split("/")[-1] or "gpt-4o-mini-tts"
+        return f"Polza {short_model} ({meta.get('polza_voice') or '?'})"
+    if engine == "edge-tts":
+        voice = model or str(meta.get("voice") or "edge neural voice")
+        if tts.polza_tts_ready():
+            reason = tts.polza_tts_last_error() or "Polza.ai request failed"
+            return f"edge-tts ({voice}) fallback: {reason}"
+        return f"edge-tts ({voice}) fallback: POLZA_API_KEY is not set"
+    if engine == "elevenlabs":
+        return f"ElevenLabs {model} ({meta.get('voice_key') or ''})".strip()
+    if engine == "kokoro":
+        return f"Kokoro-ONNX ({meta.get('voice') or 'local CPU'})"
+    return f"server fallback ({engine})"
+
+
+def _provider_headers(meta: dict[str, str]) -> dict[str, str]:
+    """X-TTS-Provider names the real engine and voice; X-TTS-Engine the id.
+
+    The raw engine stays available in X-TTS-Engine (stable, machine-readable),
+    while X-TTS-Provider is the human label rendered in the interface. When
+    Polza.ai is configured but the voice came from the reserve, the header
+    carries the fallback reason instead of hiding it.
     """
     engine = str(meta.get("provider") or "fallback")
     provider = engine if engine in {"polza", "elevenlabs", "edge-tts", "kokoro"} else "fallback"
     headers = {
-        "X-TTS-Provider": provider,
-        "X-TTS-Engine": engine,
-        "X-TTS-Model": str(meta.get("model", "")),
+        "X-TTS-Provider": _header_text(_provider_label(meta)),
+        "X-TTS-Engine": _header_text(provider),
+        "X-TTS-Model": _header_text(meta.get("model", "")),
+        "X-TTS-Voice": _header_text(meta.get("polza_voice") or meta.get("voice") or ""),
         "X-TTS-Cached": str(meta.get("cached", "0")),
     }
-    if provider == "fallback" and tts.polza_tts_ready():
-        headers["X-TTS-Error"] = (tts.polza_tts_last_error() or "unknown")[:200]
+    if provider != "polza" and tts.polza_tts_ready():
+        headers["X-TTS-Error"] = _header_text(
+            tts.polza_tts_last_error() or "Polza.ai request failed"
+        )
     elif provider == "fallback" and tts.elevenlabs_ready():
-        headers["X-TTS-Error"] = (tts.elevenlabs_last_error() or "unknown")[:200]
+        headers["X-TTS-Error"] = _header_text(tts.elevenlabs_last_error() or "unknown")
     return headers
 
 
@@ -97,7 +133,7 @@ async def _synthesize(
     rate=None,
     pitch=None,
     lang: str = "ru",
-    speed: float = 1.12,
+    speed: float = 1.0,
 ) -> Response:
     """One audio response for every route: central `synthesize_speech`.
 
@@ -165,7 +201,7 @@ async def synthesize(
 async def preview_voice(
     request: Request,
     voice_key: str,
-    speed: float = Query(default=1.12, ge=1.0, le=1.45),
+    speed: float = Query(default=1.0, ge=1.0, le=1.45),
     lang: str = Query(default="ru", pattern=r"^(ru|en)$"),
     text: str | None = Query(default=None, max_length=tts.MAX_TEXT),
     user: dict | None = Depends(get_optional_user),

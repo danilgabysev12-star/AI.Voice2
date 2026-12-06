@@ -4,11 +4,11 @@ Primary engine for both languages is Polza.ai:
 POST https://polza.ai/api/v1/audio/speech with
 `Authorization: Bearer <POLZA_API_KEY>` and JSON
 `{model: "openai/gpt-4o-mini-tts", input, voice, instructions}`.
-The male voice is `ash`, the female voice is `coral`; the instruction asks for
-natural Russian with correct stress (a live, friendly web-studio manager on a
-phone call) or natural confident English. The response may be either a JSON
-object with a base64 `audio` field or a raw binary MP3 stream — both are
-handled here.
+The male voice is `verse`, the female voice is `shimmer` (the most lively,
+young and natural OpenAI voices); the instruction asks for a calm, warm and
+maximally natural delivery — a real human on a normal phone call. The response
+may be either a JSON object with a base64 `audio` field or a raw binary MP3
+stream — both are handled here.
 
 The free `edge-tts` network stays as the automatic reserve, so a missing key,
 a network error, an empty stream or an unexpected payload never silences the
@@ -65,7 +65,7 @@ RU_RATE = "+4%"
 RU_MALE_VOICE = "ru-RU-DmitryNeural"
 RU_FEMALE_VOICE = "ru-RU-SvetlanaNeural"
 RU_SAMPLE_RATE = 24000
-EN_SPEED = 1.08
+EN_SPEED = 1.0
 
 # Optional Fish Audio voice clone: used only when the key and the sample exist.
 FISH_API_URL = "https://api.fish.audio/v1/tts"
@@ -240,16 +240,31 @@ def elevenlabs_voice_settings(preset: dict[str, str] | None = None) -> dict[str,
 # --------------------------------------------------------------------------- #
 POLZA_TTS_URL = "https://polza.ai/api/v1/audio/speech"
 POLZA_TTS_MODEL = settings.polza_tts_model.strip() or "openai/gpt-4o-mini-tts"
-# Male -> ash, female -> coral; overridable from the dashboard env.
+# Male -> verse, female -> shimmer: the youngest, warmest and most natural
+# OpenAI voices in gpt-4o-mini-tts. Overridable from the dashboard env.
 POLZA_TTS_VOICES: dict[str, str] = {
-    "male": settings.polza_tts_voice_male.strip() or "ash",
-    "female": settings.polza_tts_voice_female.strip() or "coral",
+    "male": settings.polza_tts_voice_male.strip() or "verse",
+    "female": settings.polza_tts_voice_female.strip() or "shimmer",
 }
+# The dry ash/coral pair is retired. A stale `.env`/dashboard variable must not
+# keep the flat, robotic delivery on the live lines, so legacy values are
+# upgraded in place instead of silently overriding the new voices.
+_LEGACY_POLZA_VOICES: dict[str, str] = {"ash": "verse", "coral": "shimmer"}
+for _gender, _voice_name in list(POLZA_TTS_VOICES.items()):
+    _upgraded_voice = _LEGACY_POLZA_VOICES.get(str(_voice_name).strip().lower())
+    if _upgraded_voice:
+        log.warning(
+            "POLZA_TTS_VOICE_%s=%s is legacy; using %s instead",
+            _gender.upper(),
+            _voice_name,
+            _upgraded_voice,
+        )
+        POLZA_TTS_VOICES[_gender] = _upgraded_voice
 POLZA_TTS_INSTRUCTIONS: dict[str, str] = {
     "ru": (
-        "Говори на чистом русском языке с правильными ударениями, как живой "
-        "дружелюбный менеджер веб-студии по телефону, с естественными "
-        "интонациями и паузами, без акцента."
+        "Говори спокойно, тепло и максимально естественно, как реальный живой "
+        "человек в обычном телефонном разговоре, с мягкими интонациями и "
+        "естественными паузами."
     ),
     "en": "Speak naturally like a friendly web studio manager on a phone call.",
 }
@@ -287,6 +302,11 @@ def _polza_lang(preset: dict[str, str] | None) -> str:
 def polza_tts_voice(preset: dict[str, str] | None = None) -> str:
     gender = "female" if str((preset or {}).get("gender") or "male") == "female" else "male"
     return POLZA_TTS_VOICES[gender]
+
+
+def _polza_voice_for(preset: dict[str, str] | None) -> str:
+    """Exact OpenAI voice name actually sent to Polza for this preset."""
+    return polza_tts_voice(preset)
 
 
 def _polza_speech_text(text: str, lang: str) -> str:
@@ -469,9 +489,10 @@ KOKORO_VOICES_PATH = settings.root_dir / "models" / "voices-v1.0.bin"
 _kokoro_gap_cache = ""
 
 TTS_INSTRUCTION = (
-    "Голос: основной движок — Polza.ai openai/gpt-4o-mini-tts (ash — мужской, "
-    "coral — женский) через https://polza.ai/api/v1/audio/speech; при ошибке "
-    "автоматически включается бесплатный Edge TTS ru-RU-DmitryNeural (мужской) / "
+    "Голос: основной движок — Polza.ai openai/gpt-4o-mini-tts (verse — мужской, "
+    "shimmer — женский, естественная скорость 1.0x) через "
+    "https://polza.ai/api/v1/audio/speech; при ошибке автоматически включается "
+    "бесплатный Edge TTS ru-RU-DmitryNeural (мужской) / "
     "ru-RU-SvetlanaNeural (женский) с темпом +4%; текст проходит "
     "normalize_ru_speech. Английский — тот же Polza-движок, резерв — ElevenLabs "
     "eleven_multilingual_v2 при заданном ELEVENLABS_API_KEY."
@@ -531,7 +552,7 @@ _last_request_at = 0.0
 
 VOICE_CATALOG_PATH = Path(__file__).resolve().parents[2] / "voices_catalog.json"
 PREVIEW_DIR = settings.root_dir / "client" / "audio_previews"
-DEFAULT_SPEED = 1.12
+DEFAULT_SPEED = 1.0
 MIN_SPEED = 0.8
 MAX_SPEED = 1.45
 PAUSE_TRIM_ENABLED = False
@@ -1027,6 +1048,7 @@ async def synthesize_polza(
         "cached": "0",
         "provider": "polza",
         "model": POLZA_TTS_MODEL,
+        "polza_voice": _polza_voice_for(preset),
         "mime": "audio/mpeg",
     }
 
@@ -1455,6 +1477,7 @@ async def synthesize(
             "cached": "1",
             "provider": cached_provider,
             "model": cached_model,
+            "polza_voice": _polza_voice_for(preset) if cached_provider == "polza" else "",
             "mime": mime,
         }
 
@@ -1480,6 +1503,7 @@ async def synthesize(
         "cached": "0",
         "provider": provider,
         "model": model,
+        "polza_voice": _polza_voice_for(preset) if provider == "polza" else "",
         "mime": mime,
     }
 

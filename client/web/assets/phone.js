@@ -312,7 +312,7 @@
     var payload = {
       text: String(text || '').slice(0, 600),
       lang: state.lang,
-      speed: 1.12
+      speed: 1.0
     };
     if (state.voice) payload.voice = state.voice;
     /* Unique t=... on every phrase: no browser/CDN may replay an old MP3. */

@@ -296,10 +296,10 @@ class Settings:
         default_factory=lambda: os.getenv("POLZA_TTS_MODEL", "openai/gpt-4o-mini-tts").strip()
     )
     polza_tts_voice_male: str = field(
-        default_factory=lambda: os.getenv("POLZA_TTS_VOICE_MALE", "ash").strip()
+        default_factory=lambda: os.getenv("POLZA_TTS_VOICE_MALE", "verse").strip()
     )
     polza_tts_voice_female: str = field(
-        default_factory=lambda: os.getenv("POLZA_TTS_VOICE_FEMALE", "coral").strip()
+        default_factory=lambda: os.getenv("POLZA_TTS_VOICE_FEMALE", "shimmer").strip()
     )
     elevenlabs_api_key: str = field(
         default_factory=lambda: os.getenv("ELEVENLABS_API_KEY", "").strip()

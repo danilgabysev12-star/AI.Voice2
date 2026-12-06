@@ -225,7 +225,7 @@ class TtsRequest(StrictModel):
     rate: str | None = Field(default=None, max_length=12)
     pitch: str | None = Field(default=None, max_length=12)
     lang: str = Field(default="ru", pattern=r"^(ru|en)$")
-    speed: float = Field(default=1.12, ge=1.0, le=1.45)
+    speed: float = Field(default=1.0, ge=1.0, le=1.45)
 
     @field_validator("text")
     @classmethod

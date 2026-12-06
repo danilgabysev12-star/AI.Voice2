@@ -204,6 +204,20 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "PUT", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Device-Id"],
+    # Voice diagnostics must be readable by the web client on another origin:
+    # without this list the browser hides X-TTS-Provider and the UI could never
+    # show which engine and voice actually answered.
+    expose_headers=[
+        "X-TTS-Provider",
+        "X-TTS-Engine",
+        "X-TTS-Model",
+        "X-TTS-Voice",
+        "X-TTS-Cached",
+        "X-TTS-Error",
+        "X-Voice",
+        "X-Voice-Rate",
+        "X-Voice-Pitch",
+    ],
     max_age=600,
 )
 
