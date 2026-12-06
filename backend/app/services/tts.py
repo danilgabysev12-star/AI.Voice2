@@ -1,22 +1,26 @@
-"""Speech output: native Russian Edge neural voice (RU), ElevenLabs (EN).
+"""Speech output: Polza.ai `openai/gpt-4o-mini-tts`, then free edge-tts.
 
-Russian (`lang="ru"`) is rendered exclusively by the native Russian Edge
-neural network through `edge_tts.Communicate(clean_text, voice=..., rate="+4%")`:
-`ru-RU-DmitryNeural` (Евгений, мужской) and `ru-RU-SvetlanaNeural` (Ксения,
-женский). No ElevenLabs call is ever made for Russian, so the delivery always
-carries a native Moscow accent and never a translated accent or a wrong stress.
+Primary engine for both languages is Polza.ai:
+POST https://polza.ai/api/v1/audio/speech with
+`Authorization: Bearer <POLZA_API_KEY>` and JSON
+`{model: "openai/gpt-4o-mini-tts", input, voice, instructions}`.
+The male voice is `ash`, the female voice is `coral`; the instruction asks for
+natural Russian with correct stress (a live, friendly web-studio manager on a
+phone call) or natural confident English. The response may be either a JSON
+object with a base64 `audio` field or a raw binary MP3 stream — both are
+handled here.
+
+The free `edge-tts` network stays as the automatic reserve, so a missing key,
+a network error, an empty stream or an unexpected payload never silences the
+product:
+`ru-RU-DmitryNeural` (Евгений, мужской) / `ru-RU-SvetlanaNeural` (Ксения,
+женский) at +4% pace for Russian, and the existing ElevenLabs / Kokoro-ONNX /
+edge-tts chain for English.
+
 Before synthesis `normalize_ru_speech` rewrites money, percent, brand names and
 Latin abbreviations into natural Russian words, drops emoji/markdown/slashes,
 turns long dashes into comma pauses and removes duplicated sentences, so no
-symbol, emoji or repeated answer is ever voiced. ElevenLabs is never charged
-for Russian traffic.
-
-English (`lang="en"`) keeps the ElevenLabs `eleven_multilingual_v2` studio
-voice via POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id} with the
-`xi-api-key` header — Chris (iP95p4xoKVk53GoZ742B) / Jessica
-(cgSgspJ2msm6clMCkdW9) with stability 0.42 / similarity_boost 0.82 / style
-0.35. Enabled purely by ELEVENLABS_API_KEY; the local `kokoro-onnx`
-(am_michael / af_heart) and edge-tts en-US stay as free reserves.
+symbol, emoji or repeated answer is ever voiced.
 Voice previews are never cached on disk: every request is a fresh render
 served with Cache-Control: no-store.
 
@@ -231,6 +235,180 @@ def elevenlabs_voice_settings(preset: dict[str, str] | None = None) -> dict[str,
     return dict(source)
 
 
+# --------------------------------------------------------------------------- #
+# Polza.ai TTS — primary voice engine for RU and EN
+# --------------------------------------------------------------------------- #
+POLZA_TTS_URL = "https://polza.ai/api/v1/audio/speech"
+POLZA_TTS_MODEL = settings.polza_tts_model.strip() or "openai/gpt-4o-mini-tts"
+# Male -> ash, female -> coral; overridable from the dashboard env.
+POLZA_TTS_VOICES: dict[str, str] = {
+    "male": settings.polza_tts_voice_male.strip() or "ash",
+    "female": settings.polza_tts_voice_female.strip() or "coral",
+}
+POLZA_TTS_INSTRUCTIONS: dict[str, str] = {
+    "ru": (
+        "Говори на чистом русском языке с правильными ударениями, как живой "
+        "дружелюбный менеджер веб-студии по телефону, с естественными "
+        "интонациями и паузами, без акцента и без монотонности."
+    ),
+    "en": (
+        "Speak naturally like a friendly, confident web studio manager on a "
+        "phone call with natural pacing."
+    ),
+}
+POLZA_TTS_TIMEOUT = float(settings.polza_tts_timeout or 35)
+# Bumped with the engine: a phrase rendered by edge-tts must not be served
+# after Polza.ai becomes available (and vice versa).
+POLZA_TTS_ENGINE_TAG = (
+    f"polza:{POLZA_TTS_MODEL}:{POLZA_TTS_VOICES['male']}/{POLZA_TTS_VOICES['female']}"
+)
+_last_polza_tts_error = ""
+
+
+def polza_tts_last_error() -> str:
+    """Last Polza.ai TTS failure (status + body) for diagnostics; no key."""
+    return _last_polza_tts_error
+
+
+def polza_tts_api_key() -> str:
+    """POLZA_API_KEY with stray quotes/newlines stripped (dashboard paste-ins)."""
+    raw = os.getenv("POLZA_API_KEY", "")
+    if not raw.strip():
+        raw = settings.polza_api_key
+    key = raw.strip().strip('"').strip("'").strip()
+    return key.replace("\n", "").replace("\r", "").replace("\t", "").strip("\ufeff")
+
+
+def polza_tts_ready() -> bool:
+    return bool(polza_tts_api_key())
+
+
+def _polza_lang(preset: dict[str, str] | None) -> str:
+    return "en" if str((preset or {}).get("lang") or "ru").lower().startswith("en") else "ru"
+
+
+def polza_tts_voice(preset: dict[str, str] | None = None) -> str:
+    gender = "female" if str((preset or {}).get("gender") or "male") == "female" else "male"
+    return POLZA_TTS_VOICES[gender]
+
+
+def _polza_speech_text(text: str, lang: str) -> str:
+    """Final cleanup for the Polza request: symbols become spoken words."""
+    value = text or ""
+    if lang == "en":
+        value = value.replace("AI.Voice", "AI Voice")
+        value = re.sub(r"\s*%\s*", " percent ", value)
+        value = re.sub(r"\s*₽\s*", " rubles ", value)
+    else:
+        value = value.replace("AI.Voice", "Эй-Ай Войс")
+        value = value.replace("WhatsApp", "Вотсап").replace("Telegram", "Телеграм")
+        value = re.sub(r"\s*₽\s*", " рублей ", value)
+        value = re.sub(r"\s*%\s*", " процентов ", value)
+    value = re.sub(r"\s{2,}", " ", value)
+    value = re.sub(r"\s+([,.;:!?])", r"\1", value)
+    return value.strip()
+
+
+def _extract_audio_b64(data: object) -> str:
+    """Find the base64 audio string in common Polza JSON envelopes."""
+    if isinstance(data, dict):
+        audio = data.get("audio")
+        if isinstance(audio, str) and audio.strip():
+            return audio.strip()
+        for key in ("data", "result", "output"):
+            found = _extract_audio_b64(data.get(key))
+            if found:
+                return found
+    elif isinstance(data, list):
+        for item in data:
+            found = _extract_audio_b64(item)
+            if found:
+                return found
+    return ""
+
+
+def _polza_audio_bytes(response: object) -> bytes:
+    """Return MP3 bytes from a JSON `audio` base64 field or a binary stream."""
+    content_type = str(getattr(response, "headers", {}).get("content-type", "")).lower()
+    body = bytes(getattr(response, "content", b"") or b"")
+    looks_json = "json" in content_type or body.lstrip()[:1] in (b"{", b"[")
+    if not looks_json:
+        return body
+    try:
+        data = response.json()  # type: ignore[attr-defined]
+    except Exception as exc:  # noqa: BLE001 - malformed payload -> fallback
+        raise TtsUnavailable("Polza TTS вернул некорректный JSON") from exc
+    encoded = _extract_audio_b64(data)
+    if not encoded:
+        raise TtsUnavailable("Polza TTS JSON без поля audio")
+    if encoded.startswith("data:") and "," in encoded:
+        encoded = encoded.split(",", 1)[1]
+    try:
+        return base64.b64decode(encoded)
+    except Exception as exc:  # noqa: BLE001 - invalid base64 -> fallback
+        raise TtsUnavailable("Polza TTS вернул невалидный base64") from exc
+
+
+async def _polza_tts_speech(text: str, preset: dict[str, str], lang: str) -> bytes:
+    """Polza.ai `openai/gpt-4o-mini-tts` — primary voice for RU and EN.
+
+    POST https://polza.ai/api/v1/audio/speech
+        Authorization: Bearer <POLZA_API_KEY>
+        {model, input, voice, instructions}
+    Accepts either {"audio": "<base64 mp3>"} or a raw binary MP3 stream.
+    One attempt per call; the caller degrades to edge-tts on any failure.
+    """
+    global _last_polza_tts_error
+    key = polza_tts_api_key()
+    if not key:
+        raise TtsUnavailable("POLZA_API_KEY не задан")
+    import httpx  # noqa: PLC0415 - optional network path
+
+    voice = polza_tts_voice(preset)
+    payload = {
+        "model": POLZA_TTS_MODEL,
+        "input": _polza_speech_text(text, lang),
+        "voice": voice,
+        "instructions": POLZA_TTS_INSTRUCTIONS[lang],
+    }
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+        "Accept": "audio/mpeg",
+    }
+    try:
+        async with httpx.AsyncClient(trust_env=True, timeout=POLZA_TTS_TIMEOUT) as client:
+            response = await client.post(POLZA_TTS_URL, json=payload, headers=headers)
+    except Exception as exc:  # noqa: BLE001 - network/timeout -> edge reserve
+        _last_polza_tts_error = f"{type(exc).__name__}: {exc}"[:300]
+        log.warning("Polza TTS error %s: %s", type(exc).__name__, exc)
+        raise TtsUnavailable(f"Polza TTS network error: {type(exc).__name__}") from exc
+    if response.status_code != 200:
+        _last_polza_tts_error = f"HTTP {response.status_code}: {response.text[:200]}"
+        log.warning("Polza TTS error %s: %s", response.status_code, response.text[:200])
+        raise TtsUnavailable(f"Polza TTS HTTP {response.status_code}: {response.text[:200]}")
+    try:
+        audio = _polza_audio_bytes(response)
+    except TtsUnavailable as exc:
+        _last_polza_tts_error = str(exc)[:300]
+        log.warning("Polza TTS payload error: %s", exc)
+        raise
+    if len(audio) <= 256:
+        _last_polza_tts_error = f"HTTP 200: empty audio ({len(audio)} bytes)"
+        log.warning("Polza TTS error 200: empty audio (%s bytes)", len(audio))
+        raise TtsUnavailable("Polza TTS вернул пустой аудиопоток")
+    _last_polza_tts_error = ""
+    log.info(
+        "Polza TTS ok model=%s voice=%s lang=%s chars=%s bytes=%s",
+        POLZA_TTS_MODEL,
+        voice,
+        lang,
+        len(text),
+        len(audio),
+    )
+    return audio
+
+
 # Kokoro-ONNX English voices shipped in the local model file.
 KOKORO_EN_VOICES: dict[str, dict[str, str]] = {
     "am_michael": {
@@ -262,12 +440,14 @@ KOKORO_VOICES_PATH = settings.root_dir / "models" / "voices-v1.0.bin"
 _kokoro_gap_cache = ""
 
 TTS_INSTRUCTION = (
-    "Голос: русский — нативный Edge TTS ru-RU-DmitryNeural (мужской) / "
-    "ru-RU-SvetlanaNeural (женский), темп +4%, текст проходит "
-    "normalize_ru_speech; английский — ElevenLabs eleven_multilingual_v2 "
-    "при заданном ELEVENLABS_API_KEY."
+    "Голос: основной движок — Polza.ai openai/gpt-4o-mini-tts (ash — мужской, "
+    "coral — женский) через https://polza.ai/api/v1/audio/speech; при ошибке "
+    "автоматически включается бесплатный Edge TTS ru-RU-DmitryNeural (мужской) / "
+    "ru-RU-SvetlanaNeural (женский) с темпом +4%; текст проходит "
+    "normalize_ru_speech. Английский — тот же Polza-движок, резерв — ElevenLabs "
+    "eleven_multilingual_v2 при заданном ELEVENLABS_API_KEY."
 )
-TTS_INSTRUCTION_EN = "Local CPU voice (Kokoro / edge-tts)."
+TTS_INSTRUCTION_EN = "Primary: Polza.ai openai/gpt-4o-mini-tts; reserve: Kokoro / edge-tts."
 
 _RU_VOICE_DEFS: dict[str, dict[str, str]] = {
     "eugene": {
@@ -1023,13 +1203,24 @@ def _ru_edge_voice(preset: dict[str, str]) -> str:
 
 
 async def _russian_speech(text: str, preset: dict[str, str]) -> tuple[bytes, str, str]:
-    """RU: native Russian Edge neural voice only — Dmitry (male) / Svetlana (female).
+    """RU: Polza.ai `gpt-4o-mini-tts` (ash/coral) → native edge-tts reserve.
 
-    ElevenLabs is never called here: Russian speech must carry a native Moscow
-    accent, so the phrase is rendered by `edge_tts.Communicate(...)` with the
-    selected native speaker at a lively `+4%` pace. The caller has already
-    cleaned the text through `normalize_ru_speech`.
+    Polza is tried first whenever POLZA_API_KEY is set; any error (missing key,
+    network, HTTP, empty/invalid payload) degrades to the free native Edge
+    neural voice `ru-RU-DmitryNeural` / `ru-RU-SvetlanaNeural` at +4% pace, so
+    Russian speech never goes silent. The caller has already cleaned the text
+    through `normalize_ru_speech`.
     """
+    if polza_tts_ready():
+        try:
+            mp3 = await _polza_tts_speech(text, preset, "ru")
+            return mp3, "audio/mpeg", "polza"
+        except Exception as exc:  # noqa: BLE001 - edge-tts is the free reserve
+            log.warning(
+                "ru polza tts failed (%s), falling back to edge-tts", type(exc).__name__
+            )
+    else:
+        log.info("ru polza tts skipped: POLZA_API_KEY is not set")
     if edge_tts is None:
         raise TtsUnavailable("edge-tts не установлен на сервере")
     edge_voice = _ru_edge_voice(preset)
@@ -1043,7 +1234,17 @@ async def _russian_speech(text: str, preset: dict[str, str]) -> tuple[bytes, str
 
 
 async def _english_speech(text: str, preset: dict[str, str], speed: float) -> tuple[bytes, str, str]:
-    """EN: ElevenLabs studio voice → local Kokoro-ONNX → free edge-tts."""
+    """EN: Polza.ai → ElevenLabs studio voice → local Kokoro-ONNX → edge-tts."""
+    if polza_tts_ready():
+        try:
+            mp3 = await _polza_tts_speech(text, preset, "en")
+            return mp3, "audio/mpeg", "polza"
+        except Exception as exc:  # noqa: BLE001 - next engine is the reserve
+            log.warning(
+                "en polza tts failed (%s), trying next engine", type(exc).__name__
+            )
+    else:
+        log.info("en polza tts skipped: POLZA_API_KEY is not set")
     voice_id = str(preset.get("id") or "am_michael")
     if elevenlabs_ready():
         try:
@@ -1099,13 +1300,14 @@ async def synthesize(
         min(MAX_SPEED, float(speed or (EN_SPEED if wanted == "en" else DEFAULT_SPEED))),
     )
 
-    # RU is always native edge-tts, so an ElevenLabs key must never change the
-    # cache identity of a Russian phrase.
-    engine_tag = (
-        f"edge-tts:{_ru_edge_voice(preset)}:{RU_RATE}"
-        if wanted == "ru"
-        else (ELEVENLABS_ENGINE_TAG if elevenlabs_ready() else "reserve")
-    )
+    # A Polza key, an ElevenLabs key or a keyless edge-only host must never
+    # share a cache identity: each engine stores its own rendered phrase.
+    if polza_tts_ready():
+        engine_tag = POLZA_TTS_ENGINE_TAG
+    elif wanted == "ru":
+        engine_tag = f"edge-tts:{_ru_edge_voice(preset)}:{RU_RATE}"
+    else:
+        engine_tag = ELEVENLABS_ENGINE_TAG if elevenlabs_ready() else "reserve"
     cache_key = (
         "local",
         wanted,
@@ -1132,10 +1334,14 @@ async def synthesize(
 
     if wanted == "en":
         audio, mime, provider = await _english_speech(spoken, preset, speed_value)
-        model = ELEVENLABS_MODEL if provider == "elevenlabs" else preset.get("id", "")
+        model = (
+            POLZA_TTS_MODEL
+            if provider == "polza"
+            else ELEVENLABS_MODEL if provider == "elevenlabs" else preset.get("id", "")
+        )
     else:
         audio, mime, provider = await _russian_speech(spoken, preset)
-        model = _ru_edge_voice(preset)
+        model = POLZA_TTS_MODEL if provider == "polza" else _ru_edge_voice(preset)
 
     _cache_put(cache_key, audio, mime, provider, model)
     return audio, {
@@ -1262,10 +1468,24 @@ def catalog() -> dict[str, object]:
         "speed_en": EN_SPEED,
         "speed_range": [MIN_SPEED, MAX_SPEED],
         "fillers": list(FILLERS),
-        "engine": f"edge-tts-ru (RU) + elevenlabs-{ELEVENLABS_MODEL} (EN)",
-        "primary": "edge-tts",
-        "primary_en": "elevenlabs" if elevenlabs_ready() else "kokoro-onnx",
-        "fallback": "edge-tts ru-RU-DmitryNeural/SvetlanaNeural (RU) / kokoro-onnx + edge-tts en-US (EN)",
+        "engine": (
+            f"polza-{POLZA_TTS_MODEL} (RU/EN)"
+            if polza_tts_ready()
+            else f"edge-tts-ru (RU) + elevenlabs-{ELEVENLABS_MODEL} (EN)"
+        ),
+        "primary": "polza" if polza_tts_ready() else "edge-tts",
+        "primary_en": (
+            "polza"
+            if polza_tts_ready()
+            else "elevenlabs" if elevenlabs_ready() else "kokoro-onnx"
+        ),
+        "fallback": (
+            "edge-tts ru-RU-DmitryNeural/SvetlanaNeural (RU) / kokoro-onnx + edge-tts en-US (EN)"
+        ),
+        "polza_tts_ready": polza_tts_ready(),
+        "polza_tts_model": POLZA_TTS_MODEL,
+        "polza_tts_voices": dict(POLZA_TTS_VOICES),
+        "polza_tts_last_error": polza_tts_last_error(),
         "elevenlabs_model": ELEVENLABS_MODEL,
         "elevenlabs_ready": elevenlabs_ready(),
         "elevenlabs_voices": {

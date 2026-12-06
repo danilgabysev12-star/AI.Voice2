@@ -296,7 +296,7 @@ class Settings:
         default_factory=lambda: os.getenv("POLZA_TTS_MODEL", "openai/gpt-4o-mini-tts").strip()
     )
     polza_tts_voice_male: str = field(
-        default_factory=lambda: os.getenv("POLZA_TTS_VOICE_MALE", "onyx").strip()
+        default_factory=lambda: os.getenv("POLZA_TTS_VOICE_MALE", "ash").strip()
     )
     polza_tts_voice_female: str = field(
         default_factory=lambda: os.getenv("POLZA_TTS_VOICE_FEMALE", "coral").strip()
