@@ -1671,15 +1671,45 @@
     if (!container) return;
     container.innerHTML = '';
 
-    var defaults = state.lang === 'en'
+    // Build default cards from catalog library + hardcoded defaults
+    var currentLang = state.lang || 'ru';
+    var allLibrary = state.voiceLibrary || [];
+    var catalogVoices = allLibrary.filter(function(v) { return v.lang === currentLang; });
+    if (catalogVoices.length === 0) catalogVoices = allLibrary;
+
+    var defaults = [];
+    var addedDefaultKeys = {};
+
+    // 1) Cloned speakers from catalog first (alexey, dmitry, anna, elena, oliver)
+    catalogVoices.forEach(function(v) {
+      var k = v.key || '';
+      if (!k || addedDefaultKeys[k]) return;
+      addedDefaultKeys[k] = true;
+      defaults.push({
+        key: k,
+        label: v.title || v.label || k,
+        gender: v.gender || 'male',
+        lang: v.lang || currentLang,
+        desc: v.description || '',
+        isClone: true
+      });
+    });
+
+    // 2) Standard hardcoded voices if not already included
+    var stdVoices = currentLang === 'en'
       ? [
-          { key: 'am_michael', label: 'Andrew', gender: 'male', lang: 'en' },
-          { key: 'af_heart', label: 'Emma', gender: 'female', lang: 'en' }
+          { key: 'am_michael', label: 'Michael', gender: 'male', lang: 'en' },
+          { key: 'af_heart', label: 'Heart', gender: 'female', lang: 'en' }
         ]
       : [
           { key: 'eugene', label: 'Евгений', gender: 'male', lang: 'ru' },
           { key: 'xenia', label: 'Ксения', gender: 'female', lang: 'ru' }
         ];
+    stdVoices.forEach(function(v) {
+      if (addedDefaultKeys[v.key]) return;
+      addedDefaultKeys[v.key] = true;
+      defaults.push(v);
+    });
 
     var allCards = defaults.slice();
     var hasCustom = false;
@@ -1703,7 +1733,8 @@
       });
     }
 
-    var isReplaced = state.voice.key !== defaults[0].key && state.voice.key !== defaults[1].key;
+    // Check if the current voice key is in the defaults
+    var isReplaced = !allCards.some(function(c) { return c.key === state.voice.key; });
 
     allCards.forEach(function(voice, idx) {
       var wrapper = document.createElement('div');
@@ -1782,6 +1813,15 @@
         head.appendChild(badge);
       }
 
+      // Description for cloned voices
+      var descEl = null;
+      if (voice.isClone && voice.desc) {
+        descEl = document.createElement('p');
+        descEl.className = 'voice-card-desc';
+        descEl.textContent = voice.desc;
+        descEl.style.cssText = 'font-size:11.5px;line-height:1.45;color:var(--muted);margin:2px 0 0;padding:0 12px;';
+      }
+
       var foot = document.createElement('div');
       foot.className = 'voice-card-foot';
       var preview = document.createElement('button');
@@ -1793,7 +1833,9 @@
         playVoicePreview(voice.slotVoice || voice.key, preview, voice.lang);
       });
       foot.appendChild(preview);
-      card.append(head, foot);
+      card.append(head);
+      if (descEl) card.append(descEl);
+      card.append(foot);
 
       card.addEventListener('click', function() {
         selectVoice(voice.slotVoice || voice.key);
@@ -1834,27 +1876,69 @@
     grid.innerHTML = '';
     grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0;padding:12px;border:2px solid #22c55e;border-radius:13px;background:rgba(34,197,94,.06);box-shadow:0 0 20px rgba(34,197,94,.12);';
 
-    var additional = state.lang === 'en'
+    // Build the full voice list from catalog library + standard voices
+    var allLibrary = state.voiceLibrary || [];
+    var currentLang = state.lang || 'ru';
+    var catalogVoices = allLibrary.filter(function(v) {
+      return v.lang === currentLang;
+    });
+    if (catalogVoices.length === 0) {
+      // fallback: use all voices if none match current lang
+      catalogVoices = allLibrary;
+    }
+
+    // Build additional list: catalog voices + standard defaults
+    var additional = [];
+    var addedKeys = {};
+
+    // 1) All catalog/library voices for this language
+    catalogVoices.forEach(function(v) {
+      var k = v.key || '';
+      if (!k || addedKeys[k]) return;
+      addedKeys[k] = true;
+      additional.push({
+        key: k,
+        label: v.title || v.label || k,
+        gender: v.gender || 'male',
+        lang: v.lang || currentLang,
+        desc: v.description || '',
+        tags: v.tags || [],
+      });
+    });
+
+    // 2) Standard voices not already in the library catalog
+    var standardVoices = currentLang === 'en'
       ? [
-          { key: 'am_michael', label: 'Andrew', gender: 'male', lang: 'en', desc: 'Мужской, уверенный' },
-          { key: 'af_heart', label: 'Emma', gender: 'female', lang: 'en', desc: 'Женский, мягкий' },
+          { key: 'am_michael', label: 'Michael', gender: 'male', lang: 'en', desc: 'Мужской, уверенный' },
+          { key: 'af_heart', label: 'Heart', gender: 'female', lang: 'en', desc: 'Женский, мягкий' },
           { key: 'liam', label: 'Liam', gender: 'male', lang: 'en', desc: 'Студийный мужской голос' },
           { key: 'chloe', label: 'Chloe', gender: 'female', lang: 'en', desc: 'Студийный женский голос' }
         ]
       : [
-          { key: 'eugene', label: 'Евгений', gender: 'male', lang: 'ru', desc: 'Мужской, уверенный' },
-          { key: 'xenia', label: 'Ксения', gender: 'female', lang: 'ru', desc: 'Женский, мягкий' },
+          { key: 'eugene', label: 'Евгений', gender: 'male', lang: 'ru', desc: 'Мужской, уверенный — холодные звонки и продажи' },
+          { key: 'xenia', label: 'Ксения', gender: 'female', lang: 'ru', desc: 'Женский, мягкий — входящие звонки и сервис' },
           { key: 'artem', label: 'Артём', gender: 'male', lang: 'ru', desc: 'Студийный мужской голос' },
           { key: 'alina', label: 'Алина', gender: 'female', lang: 'ru', desc: 'Студийный женский голос' }
         ];
+    standardVoices.forEach(function(v) {
+      var k = v.key;
+      if (addedKeys[k]) return;
+      addedKeys[k] = true;
+      additional.push(v);
+    });
 
     // Remove the current main card from additional list
     if (targetIdx !== null && targetIdx !== undefined) {
-      var currentKey = state.lang === 'en'
+      var currentKey = currentLang === 'en'
         ? (targetIdx === 0 ? 'am_michael' : targetIdx === 1 ? 'af_heart' : null)
         : (targetIdx === 0 ? 'eugene' : targetIdx === 1 ? 'xenia' : null);
-      if (currentKey) {
+      if (currentKey && addedKeys[currentKey]) {
         additional = additional.filter(function(v) { return v.key !== currentKey; });
+        delete addedKeys[currentKey];
+      } else {
+        // Fallback: try to filter by the default voice key
+        var defKey = currentLang === 'en' ? 'am_michael' : 'eugene';
+        additional = additional.filter(function(v) { return v.key !== defKey; });
       }
     }
 
@@ -1941,6 +2025,18 @@
       });
       grid.appendChild(card);
     });
+
+    // Upload your own sample button
+    var upCard = document.createElement('div');
+    upCard.style.cssText = 'border:2px dashed rgba(34,197,94,.4);border-radius:13px;padding:14px 12px;background:rgba(34,197,94,.04);cursor:pointer;transition:border-color .15s,background .15s;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;grid-column:1/-1;';
+    upCard.innerHTML = '<strong style="font-size:13px;color:#22c55e;">+ ' + (state.lang === 'en' ? 'Upload your voice sample (.mp3 / .wav)' : 'Загрузить свой образец (.mp3 / .wav)') + '</strong><span style="font-size:11px;color:var(--muted);">' + (state.lang === 'en' ? 'Clone any voice from a recording' : 'Клонируйте любой голос из записи') + '</span>';
+    upCard.addEventListener('click', function(e) {
+      e.stopPropagation();
+      cancelReplace();
+      var upBtn = document.querySelector('#cloneUpload input[type="file"], #voiceUploadBtn, .voice-upload-btn');
+      if (upBtn) upBtn.click();
+    });
+    grid.appendChild(upCard);
   }
 
   function resetDefaultVoice() {
