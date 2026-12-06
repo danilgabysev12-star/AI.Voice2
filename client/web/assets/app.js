@@ -1651,7 +1651,9 @@
       if (cached) return cached;
     }
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 18000);
+    // gpt-4o-mini-tts may render for 10-35 s after the 200 OK; the old 18 s
+    // abort killed a valid stream. Stay just above the server's 90 s read cap.
+    const timer = setTimeout(() => controller.abort(), 95000);
     let response;
     try {
       // fresh=true adds a unique t=... so the click always gets a new stream.
@@ -4547,7 +4549,21 @@
     setInterval(updateTZWarning, 60000);
     switchTab(['home', 'account', 'reports', 'live', 'lines', 'vip'].includes(hash) ? hash : 'home', { keepScroll: true });
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      // updateViaCache: 'none' keeps the browser HTTP cache from serving an old
+      // sw.js, so a new release activates on the next load; the reload (only
+      // when a controller was already present) makes the fresh shell visible
+      // immediately instead of one navigation later.
+      navigator.serviceWorker
+        .register('/sw.js', { updateViaCache: 'none' })
+        .then((registration) => registration.update().catch(() => {}))
+        .catch(() => {});
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloading) return;
+        reloading = true;
+        window.location.reload();
+      });
     }
   }
 

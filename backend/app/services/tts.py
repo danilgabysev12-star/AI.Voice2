@@ -268,7 +268,26 @@ POLZA_TTS_INSTRUCTIONS: dict[str, str] = {
     ),
     "en": "Speak naturally like a friendly web studio manager on a phone call.",
 }
-POLZA_TTS_TIMEOUT = float(settings.polza_tts_timeout or 35)
+# Timeouts for POST /audio/speech. `gpt-4o-mini-tts` answers `200 OK` fast but
+# then keeps the socket open 10-35 s while it renders the MP3, so a 30 s read
+# limit aborted a stream that was already being produced (httpx.ReadTimeout).
+# read=90 s covers a long phrase with margin; connect/write/pool stay short.
+POLZA_TTS_CONNECT_TIMEOUT = 10.0
+POLZA_TTS_READ_TIMEOUT = max(90.0, float(settings.polza_tts_timeout or 0))
+POLZA_TTS_WRITE_TIMEOUT = 15.0
+POLZA_TTS_POOL_TIMEOUT = 10.0
+
+
+def _polza_http_timeout():
+    """httpx timeout object for the Polza.ai TTS request (90 s read)."""
+    import httpx  # noqa: PLC0415 - optional network path
+
+    return httpx.Timeout(
+        connect=POLZA_TTS_CONNECT_TIMEOUT,
+        read=POLZA_TTS_READ_TIMEOUT,
+        write=POLZA_TTS_WRITE_TIMEOUT,
+        pool=POLZA_TTS_POOL_TIMEOUT,
+    )
 # Bumped with the engine: a phrase rendered by edge-tts must not be served
 # after Polza.ai becomes available (and vice versa).
 POLZA_TTS_ENGINE_TAG = (
@@ -416,7 +435,7 @@ async def _polza_tts_speech(text: str, preset: dict[str, str], lang: str) -> byt
         "Accept": "audio/mpeg",
     }
     try:
-        async with httpx.AsyncClient(trust_env=True, timeout=POLZA_TTS_TIMEOUT) as client:
+        async with httpx.AsyncClient(trust_env=True, timeout=_polza_http_timeout()) as client:
             response = await client.post(POLZA_TTS_URL, json=payload, headers=headers)
     except Exception as exc:  # noqa: BLE001 - network/timeout -> edge reserve
         _last_polza_tts_error = f"{type(exc).__name__}: {exc}"[:300]

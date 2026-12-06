@@ -336,7 +336,10 @@ class Settings:
     fish_audio_base_url: str = field(
         default_factory=lambda: os.getenv("FISH_AUDIO_BASE_URL", "https://api.fish.audio").rstrip("/")
     )
-    polza_tts_timeout: int = field(default_factory=lambda: _as_int("POLZA_TTS_TIMEOUT", 35))
+    # Read timeout for POST https://polza.ai/api/v1/audio/speech. The model
+    # returns 200 OK first and only then streams the MP3 for 10-35 s, so this
+    # must stay well above 35 s (the service enforces a 90 s floor).
+    polza_tts_timeout: int = field(default_factory=lambda: _as_int("POLZA_TTS_TIMEOUT", 90))
     voice_reference_dir: Path = field(default_factory=lambda: DATA_DIR / "voice_reference")
     sbp_phone: str = field(
         default_factory=lambda: os.getenv("SBP_PHONE", "+7 924 162-83-05").strip()
