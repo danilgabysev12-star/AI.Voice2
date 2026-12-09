@@ -1,0 +1,75 @@
+{
+  "demos": {
+    "van": {
+      "name": "Ван",
+      "city": "Якутск",
+      "niche": "Автосервисы",
+      "url": "https://web-preview.pages.dev/van",
+      "updated_at": "2026-12-09 15:46:00"
+    },
+    "sterkh": {
+      "name": "Стерх",
+      "city": "Якутск",
+      "niche": "Автосервисы",
+      "url": "https://web-preview.pages.dev/sterkh",
+      "updated_at": "2026-12-09 15:46:00"
+    },
+    "nefertiti": {
+      "name": "Нефертити",
+      "city": "Якутск",
+      "niche": "Салоны красоты",
+      "url": "https://web-preview.pages.dev/nefertiti",
+      "updated_at": "2026-12-09 15:46:00"
+    },
+    "taym": {
+      "name": "Тайм",
+      "city": "Якутск",
+      "niche": "Салоны красоты",
+      "url": "https://web-preview.pages.dev/taym",
+      "updated_at": "2026-12-09 15:46:00"
+    },
+    "zari": {
+      "name": "Zari",
+      "city": "Якутск",
+      "niche": "Салоны красоты",
+      "url": "https://web-preview.pages.dev/zari",
+      "updated_at": "2026-12-09 15:46:00"
+    },
+    "gradient": {
+      "name": "Градиент",
+      "city": "Якутск",
+      "niche": "Салоны красоты",
+      "url": "https://web-preview.pages.dev/gradient",
+      "updated_at": "2026-12-09 15:46:00"
+    },
+    "coco-beauty": {
+      "name": "Coco Beauty",
+      "city": "Якутск",
+      "niche": "Салоны красоты",
+      "url": "https://web-preview.pages.dev/coco-beauty",
+      "updated_at": "2026-12-09 15:46:00"
+    },
+    "studio14": {
+      "name": "Студио14",
+      "city": "Якутск",
+      "niche": "Салоны красоты",
+      "url": "https://web-preview.pages.dev/studio14",
+      "updated_at": "2026-12-09 15:46:00"
+    },
+    "312": {
+      "name": "312",
+      "city": "Якутск",
+      "niche": "Салоны красоты",
+      "url": "https://web-preview.pages.dev/312",
+      "updated_at": "2026-12-09 15:46:00"
+    },
+    "mood-studio": {
+      "name": "Mood Studio",
+      "city": "Якутск",
+      "niche": "Салоны красоты",
+      "url": "https://web-preview.pages.dev/mood-studio",
+      "updated_at": "2026-12-09 15:46:00"
+    }
+  },
+  "updated_at": "2026-12-09 15:46:00"
+}
