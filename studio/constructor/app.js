@@ -24,6 +24,16 @@
     };
   }
 
+  // Пустая основа для внешних данных: ничего не подставляем за лида.
+  function blankState() {
+    return {
+      brand: '', niche: 'other', city: 'Якутск',
+      phone: '', wa: '', addr: '', hours: '',
+      tagline: '', about: '', rating: '', reviews: '', quote: '',
+      services: [], advantages: [], theme: 'warm', accent: '#a86b4a', demo: true
+    };
+  }
+
   var state = defaultState();
 
   function applyPreset(niche, force) {
@@ -41,7 +51,7 @@
       phone: state.phone, wa: state.wa, addr: state.addr, hours: state.hours,
       tagline: state.tagline, about: state.about, rating: state.rating, reviews: state.reviews,
       quote: state.quote, services: state.services, advantages: state.advantages,
-      theme: state.theme, accent: state.accent, demo: state.demo
+      theme: state.theme, accent: state.accent, demo: state.demo, url: state.url || ''
     };
   }
 
@@ -387,7 +397,7 @@
     getHtml: function () { return DS.renderSite(specFromState()); },
     render: render,
     setSpec: function (spec) {
-      state = Object.assign(defaultState(), spec || {});
+      state = Object.assign(blankState(), spec || {});
       ['tagline', 'services', 'adv', 'theme', 'accent'].forEach(function (k) { flags[k] = true; });
       if (!state.services || !state.services.length) { flags.services = false; state.services = []; }
       if (!state.advantages || !state.advantages.length) { flags.adv = false; state.advantages = []; }
