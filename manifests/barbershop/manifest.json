@@ -1,0 +1,65 @@
+{
+  "id": "../../barbershop.html",
+  "name": "Барбершоп «Клинок» — Барбершопы",
+  "short_name": "Клинок",
+  "description": "Стрижка, борода и уверенность в каждом визите.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "../../barbershop.html",
+  "scope": "../../",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "background_color": "#fffbeb",
+  "theme_color": "#78350f",
+  "categories": [
+    "business",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "../../icons/barbershop-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../../icons/barbershop-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Онлайн-запись",
+      "short_name": "Запись",
+      "description": "Выбрать услугу и время",
+      "url": "../../barbershop.html#booking",
+      "icons": [
+        {
+          "src": "../../icons/barbershop-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Бонусная карта",
+      "short_name": "Карта",
+      "description": "Показать QR-код клиента",
+      "url": "../../barbershop.html#card",
+      "icons": [
+        {
+          "src": "../../icons/barbershop-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "prefer_related_applications": false
+}

@@ -1,0 +1,65 @@
+{
+  "id": "../../furniture.html",
+  "name": "Мастерская «Форма» — Мебель на заказ",
+  "short_name": "Форма",
+  "description": "Мебель по вашим размерам и под ваш образ жизни.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "../../furniture.html",
+  "scope": "../../",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "background_color": "#fff7ed",
+  "theme_color": "#7c2d12",
+  "categories": [
+    "business",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "../../icons/furniture-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../../icons/furniture-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Онлайн-запись",
+      "short_name": "Запись",
+      "description": "Выбрать услугу и время",
+      "url": "../../furniture.html#booking",
+      "icons": [
+        {
+          "src": "../../icons/furniture-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Бонусная карта",
+      "short_name": "Карта",
+      "description": "Показать QR-код клиента",
+      "url": "../../furniture.html#card",
+      "icons": [
+        {
+          "src": "../../icons/furniture-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "prefer_related_applications": false
+}

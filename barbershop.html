@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Барбершоп «Клинок» — Барбершопы</title>
+<meta name="description" content="Стрижка, борода и уверенность в каждом визите.">
+<meta name="theme-color" content="#78350f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Клинок">
+<link rel="manifest" href="./manifests/barbershop/manifest.json">
+<link rel="icon" type="image/png" href="./icons/barbershop-192.png">
+<link rel="apple-touch-icon" href="./icons/barbershop-192.png">
+<style>
+:root{--primary:#78350f;--primary-rgb:120,53,15;--accent:#fbbf24;--bg:#fffbeb;--ink:#0f172a;--muted:#64748b;--line:rgba(15,23,42,.08);--card:#fff;--radius:22px}
+*{box-sizing:border-box}
+html{background:#e8edf4;-webkit-text-size-adjust:100%}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:#e8edf4;min-height:100vh}
+button{font:inherit}
+.app{max-width:460px;margin:0 auto;min-height:100vh;background:linear-gradient(180deg,var(--bg),#fff 540px);padding-bottom:92px;box-shadow:0 0 70px rgba(15,23,42,.14);overflow:hidden}
+@media(min-width:560px){body{padding:22px 0}.app{border-radius:34px;min-height:calc(100vh - 44px)}}
+.topbar{display:flex;align-items:center;gap:12px;padding:22px 18px 10px}
+.brand-mark{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:19px;background:linear-gradient(135deg,var(--primary),var(--primary) 60%,rgba(var(--primary-rgb),.65));box-shadow:0 8px 18px rgba(var(--primary-rgb),.24);flex:none}
+.kicker{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--primary);margin-bottom:2px}
+.topbar h1{font-size:17px;line-height:1.2;margin:0;letter-spacing:-.02em}
+.demo-chip{margin-left:auto;font-size:10px;font-weight:700;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:5px 8px;white-space:nowrap;background:rgba(255,255,255,.6)}
+.panel{display:none;padding:0 18px 18px}
+.panel.active{display:block;animation:fade .22s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.eyebrow{display:block;font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--primary);margin-bottom:7px}
+h2{font-size:26px;line-height:1.08;letter-spacing:-.04em;margin:0 0 10px}
+h3{font-size:17px;letter-spacing:-.02em;margin:0 0 6px}
+.muted{color:var(--muted);line-height:1.55;font-size:14px;margin:0}
+.hero{position:relative;overflow:hidden;border-radius:28px;padding:24px 20px 20px;color:#fff;background:linear-gradient(140deg,rgba(var(--primary-rgb),.98),rgba(var(--primary-rgb),.72));box-shadow:0 18px 40px rgba(var(--primary-rgb),.24);margin-bottom:20px}
+.hero:after{content:"";position:absolute;width:220px;height:220px;border-radius:50%;right:-80px;top:-90px;background:rgba(255,255,255,.14)}
+.hero .eyebrow{color:rgba(255,255,255,.72)}
+.hero h2{font-size:31px;max-width:330px}
+.hero p{color:rgba(255,255,255,.86);font-size:14px;line-height:1.5;margin:0 0 18px;max-width:330px}
+.hero-actions{display:flex;gap:10px;flex-wrap:wrap;position:relative;z-index:1}
+.btn{appearance:none;border:0;border-radius:14px;padding:12px 16px;font-weight:750;font-size:14px;cursor:pointer;background:var(--primary);color:#fff;transition:transform .15s ease,box-shadow .15s ease}
+.btn:active{transform:scale(.98)}
+.btn.light{background:#fff;color:var(--primary)}
+.btn.ghost{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.28)}
+.btn.full{width:100%}
+.section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:22px 0 12px}
+.section-head h2{font-size:22px;margin:0}
+.section-head .muted{font-size:12px;text-align:right}
+.offer-list{display:grid;gap:10px}
+.offer{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:0 4px 16px rgba(15,23,42,.035)}
+.offer-badge{flex:none;min-width:54px;text-align:center;border-radius:12px;padding:8px 7px;font-size:12px;font-weight:800;color:var(--primary);background:rgba(var(--primary-rgb),.1)}
+.offer h3{font-size:14px;margin-bottom:3px}
+.offer p{font-size:12px;line-height:1.45;color:var(--muted);margin:0}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:20px}
+.feature{background:rgba(255,255,255,.75);border:1px solid var(--line);border-radius:16px;padding:12px 9px}
+.feature strong{display:block;font-size:12px;line-height:1.25;margin-bottom:3px}
+.feature span{display:block;font-size:10px;line-height:1.35;color:var(--muted)}
+.service-list{display:grid;gap:10px}
+.service{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px;cursor:pointer;color:var(--ink);box-shadow:0 4px 16px rgba(15,23,42,.035);transition:border-color .15s ease,transform .15s ease}
+.service:active{transform:scale(.99)}
+.service:hover{border-color:rgba(var(--primary-rgb),.35)}
+.service-glyph{width:40px;height:40px;flex:none;border-radius:13px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:var(--primary);background:rgba(var(--primary-rgb),.1)}
+.service-body{flex:1;min-width:0}
+.service-body strong{display:block;font-size:14px;line-height:1.25;margin-bottom:3px}
+.service-body small{display:block;font-size:11px;line-height:1.35;color:var(--muted)}
+.service-meta{flex:none;text-align:right}
+.service-meta em{display:block;font-style:normal;font-size:11px;color:var(--muted);margin-bottom:5px}
+.service-meta b{display:inline-block;font-size:11px;font-weight:800;color:var(--primary);background:rgba(var(--primary-rgb),.1);border-radius:999px;padding:6px 8px}
+.booking-note{margin-top:12px;padding:12px 14px;border:1px dashed rgba(var(--primary-rgb),.28);border-radius:16px;background:rgba(var(--primary-rgb),.055);font-size:12px;line-height:1.45;color:var(--muted)}
+.sheet[hidden]{display:none}
+.sheet{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.sheet-backdrop{position:absolute;inset:0;background:rgba(15,23,42,.46);backdrop-filter:blur(3px)}
+.sheet-card{position:relative;width:min(460px,100%);max-height:88vh;overflow:auto;background:#fff;border-radius:28px 28px 0 0;padding:22px 18px calc(24px + env(safe-area-inset-bottom));box-shadow:0 -20px 60px rgba(15,23,42,.28);animation:sheetUp .22s ease}
+@keyframes sheetUp{from{transform:translateY(30px);opacity:.5}to{transform:none;opacity:1}}
+@media(min-width:560px){.sheet{align-items:center;padding:22px}.sheet-card{border-radius:28px}.sheet-card{padding-bottom:24px}}
+.sheet-close{position:absolute;right:14px;top:14px;width:36px;height:36px;border:0;border-radius:50%;background:#f1f5f9;color:#475569;font-size:24px;line-height:1;cursor:pointer}
+.sheet-card h3{font-size:23px;margin:0 0 7px;padding-right:42px}
+.slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:16px}
+.slot{appearance:none;border:1px solid var(--line);border-radius:14px;background:#f8fafc;color:var(--ink);padding:12px 10px;font-weight:700;font-size:13px;cursor:pointer;text-align:center}
+.slot:hover{border-color:rgba(var(--primary-rgb),.42);background:rgba(var(--primary-rgb),.055)}
+.slot:disabled{opacity:.38;text-decoration:line-through;cursor:not-allowed}
+.confirm[hidden]{display:none}
+.confirm{padding-top:6px}
+.confirm-badge{display:inline-flex;align-items:center;gap:7px;color:#15803d;background:#f0fdf4;border-radius:999px;padding:7px 11px;font-size:12px;font-weight:800;margin-bottom:13px}
+.confirm-row{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.confirm-row span{color:var(--muted)}
+.confirm-row strong{text-align:right}
+.confirm-code{font-family:ui-monospace,Consolas,monospace;letter-spacing:.04em;color:var(--primary)}
+.card-visual{position:relative;overflow:hidden;border-radius:28px;padding:22px;color:#fff;background:linear-gradient(145deg,var(--primary),#0f172a 125%);box-shadow:0 20px 46px rgba(var(--primary-rgb),.25);min-height:330px;display:flex;flex-direction:column}
+.card-visual:before{content:"";position:absolute;width:260px;height:260px;border-radius:50%;right:-100px;top:-110px;background:rgba(255,255,255,.12)}
+.card-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;position:relative;z-index:1}
+.card-top .label{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.68);font-weight:800}
+.card-top h3{font-size:19px;margin:5px 0 0;line-height:1.2}
+.card-qr{width:126px;height:126px;border-radius:16px;background:#fff;padding:8px;flex:none;position:relative;z-index:1}
+.card-qr img{display:block;width:100%;height:100%}
+.card-points{margin-top:auto;position:relative;z-index:1}
+.card-points .value{font-size:42px;font-weight:850;line-height:1;letter-spacing:-.05em}
+.card-points .unit{font-size:12px;color:rgba(255,255,255,.72);margin-top:6px}
+.card-number{margin-top:16px;font-family:ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.08em;color:rgba(255,255,255,.72);position:relative;z-index:1}
+.progress{height:7px;border-radius:999px;background:rgba(255,255,255,.18);margin-top:14px;overflow:hidden;position:relative;z-index:1}
+.progress span{display:block;height:100%;width:62%;border-radius:inherit;background:#fff}
+.card-hint{font-size:12px;color:rgba(255,255,255,.72);margin-top:9px;position:relative;z-index:1}
+.panel-card{padding-top:18px}
+.panel-card h2{font-size:25px}
+.kv{display:grid;gap:9px;margin-top:16px}
+.kv-item{background:#fff;border:1px solid var(--line);border-radius:16px;padding:13px 14px}
+.kv-item strong{display:block;font-size:13px;margin-bottom:3px}
+.kv-item span{font-size:12px;line-height:1.45;color:var(--muted)}
+.install-box{margin-top:18px;background:linear-gradient(145deg,rgba(var(--primary-rgb),.11),rgba(var(--primary-rgb),.04));border:1px solid rgba(var(--primary-rgb),.16);border-radius:24px;padding:18px}
+.install-box h3{font-size:20px}
+.install-box .muted{margin-bottom:14px}
+.install-status{margin-top:10px;font-size:12px;color:var(--primary);font-weight:700;min-height:18px}
+.platform{display:grid;gap:10px;margin-top:16px}
+.platform-item{display:flex;gap:11px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:16px;padding:13px}
+.os{flex:none;width:36px;height:36px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(var(--primary-rgb),.1);color:var(--primary);font-weight:850;font-size:12px}
+.platform-item strong{display:block;font-size:13px;margin-bottom:2px}
+.platform-item span{display:block;font-size:11px;line-height:1.4;color:var(--muted)}
+.demo-note{margin-top:16px;font-size:11px;line-height:1.5;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+.bottomnav{position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:40;width:min(460px,100%);display:grid;grid-template-columns:repeat(4,1fr);background:rgba(255,255,255,.94);border-top:1px solid var(--line);padding:7px 6px calc(7px + env(safe-area-inset-bottom));backdrop-filter:blur(16px);box-shadow:0 -8px 24px rgba(15,23,42,.06)}
+@media(min-width:560px){.bottomnav{bottom:22px;border-radius:0 0 34px 34px}}
+.navbtn{appearance:none;border:0;background:transparent;color:#94a3b8;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;border-radius:12px;font-size:10px;font-weight:700;cursor:pointer}
+.navbtn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.navbtn.active{color:var(--primary);background:rgba(var(--primary-rgb),.075)}
+.navbtn.active svg{stroke-width:2.1}
+@media(max-width:360px){.features{grid-template-columns:1fr}.feature{display:flex;align-items:center;gap:8px}.feature strong{margin:0}.service-meta em{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand-mark" aria-hidden="true">К</div>
+    <div>
+      <div class="kicker">Барбершопы</div>
+      <h1>Барбершоп «Клинок»</h1>
+    </div>
+    <span class="demo-chip">демо</span>
+  </header>
+
+  <main>
+    <section class="panel active" data-panel="home" id="panel-home">
+      <div class="hero">
+        <span class="eyebrow">Главная · Акции</span>
+        <h2>Стрижка, борода и уверенность в каждом визите.</h2>
+        <p>Стрижка, борода и уход в спокойном ритме. Выберите мастера и время.</p>
+        <div class="hero-actions">
+          <button class="btn light" type="button" data-go="booking">Записаться</button>
+          <button class="btn ghost" type="button" data-scroll="offers">Смотреть акции</button>
+        </div>
+      </div>
+
+      <div class="section-head" id="offers">
+        <h2>Акции</h2>
+        <p class="muted">Примеры,<br>которые легко заменить</p>
+      </div>
+      <div class="offer-list">
+      <div class="offer"><span class="offer-badge">−15%</span><div><h3>На первое посещение</h3><p>Для новых гостей</p></div></div>
+      <div class="offer"><span class="offer-badge">Комбо</span><div><h3>Стрижка + борода по выгодной цене</h3><p>В один визит</p></div></div>
+      <div class="offer"><span class="offer-badge">Бонус</span><div><h3>Бонус за каждого приведённого друга</h3><p>На следующий визит</p></div></div>
+      </div>
+
+      <div class="features">
+        <div class="feature"><strong>2 касания</strong><span>Услуга → время, без анкет</span></div>
+        <div class="feature"><strong>Бонусы</strong><span>Карта с QR всегда в телефоне</span></div>
+        <div class="feature"><strong>Офлайн</strong><span>Открывается без интернета</span></div>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="booking" id="panel-booking">
+      <span class="eyebrow">Каталог</span>
+      <h2>Онлайн-запись</h2>
+      <p class="muted">Выберите услугу, затем время. Это два касания — и заявка сформирована.</p>
+      <div class="service-list" style="margin-top:16px">
+      <button class="service" type="button" data-service="Мужская стрижка" data-duration="45–60 минут"><span class="service-glyph" aria-hidden="true">М</span><span class="service-body"><strong>Мужская стрижка</strong><small>Ножницы, машинка, укладка</small></span><span class="service-meta"><em>45–60 минут</em><b>Записаться</b></span></button>
+      <button class="service" type="button" data-service="Оформление бороды" data-duration="30–40 минут"><span class="service-glyph" aria-hidden="true">О</span><span class="service-body"><strong>Оформление бороды</strong><small>Форма, контур, уход</small></span><span class="service-meta"><em>30–40 минут</em><b>Записаться</b></span></button>
+      <button class="service" type="button" data-service="Камуфляж седины" data-duration="30 минут"><span class="service-glyph" aria-hidden="true">К</span><span class="service-body"><strong>Камуфляж седины</strong><small>Аккуратно и незаметно</small></span><span class="service-meta"><em>30 минут</em><b>Записаться</b></span></button>
+      <button class="service" type="button" data-service="Детская стрижка" data-duration="30 минут"><span class="service-glyph" aria-hidden="true">Д</span><span class="service-body"><strong>Детская стрижка</strong><small>Спокойно и без слёз</small></span><span class="service-meta"><em>30 минут</em><b>Записаться</b></span></button>
+      <button class="service" type="button" data-service="Королевское бритьё" data-duration="40 минут"><span class="service-glyph" aria-hidden="true">К</span><span class="service-body"><strong>Королевское бритьё</strong><small>Горячее полотенце и уход</small></span><span class="service-meta"><em>40 минут</em><b>Записаться</b></span></button>
+      </div>
+      <div class="booking-note">Демо-режим: заявка сохраняется в приложении на этом устройстве. В рабочей версии её можно отправлять администратору в WhatsApp или CRM.</div>
+    </section>
+
+    <section class="panel" data-panel="card" id="panel-card">
+      <span class="eyebrow">Клиентская карта</span>
+      <h2>Бонусы всегда с собой</h2>
+      <p class="muted">Покажите QR-код на кассе — баллы начислятся автоматически.</p>
+      <div class="card-visual" style="margin-top:16px">
+        <div class="card-top">
+          <div>
+            <div class="label">Бонусная карта</div>
+            <h3>Барбершоп «Клинок»</h3>
+          </div>
+          <div class="card-qr"><img src="data:image/png;base64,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" alt="QR-код бонусной карты"></div>
+        </div>
+        <div class="card-points">
+          <div class="value" id="points">1 250</div>
+          <div class="unit">бонусов на счёте</div>
+        </div>
+        <div class="progress"><span id="progressBar"></span></div>
+        <div class="card-hint">До следующей награды: <b id="pointsLeft">250</b> бонусов</div>
+        <div class="card-number">CARD · AIF-BARBERSHOP-0001</div>
+      </div>
+      <div class="kv">
+        <div class="kv-item"><strong>Каждый 6-й визит — бонус на уход</strong><span>Бонусы можно копить и тратить на услуги. Условия настраиваются под бизнес.</span></div>
+        <div class="kv-item"><strong>+50 бонусов за запись</strong><span>Начисляются после подтверждения визита. В демо — сразу после выбора времени.</span></div>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="install" id="panel-install">
+      <span class="eyebrow">PWA</span>
+      <h2>Установить на экран телефона</h2>
+      <p class="muted">Приложение откроется с иконки, без адресной строки, и будет работать офлайн.</p>
+      <div class="install-box">
+        <h3>Добавить на главный экран</h3>
+        <p class="muted">Один раз устанавливаете — дальше запись и бонусы в одно касание.</p>
+        <button class="btn full" type="button" id="installBtn">Установить приложение</button>
+        <div class="install-status" id="installStatus" aria-live="polite"></div>
+      </div>
+      <div class="platform">
+        <div class="platform-item"><span class="os">iOS</span><div><strong>Safari</strong><span>Нажмите «Поделиться» → «На экран «Домой»» → «Добавить».</span></div></div>
+        <div class="platform-item"><span class="os">AND</span><div><strong>Chrome</strong><span>Меню ⋮ → «Установить приложение» или «Добавить на главный экран».</span></div></div>
+        <div class="platform-item"><span class="os">ПК</span><div><strong>Chrome / Edge</strong><span>Иконка установки в адресной строке или меню браузера.</span></div></div>
+      </div>
+      <div class="demo-note">Это отраслевой демо-шаблон AI-Factory. Бренд, акции, тексты и контакты условны и заменяются под конкретный бизнес. Онлайн-запись в демо хранится локально; для приёма заявок подключите CRM, WhatsApp или форму.</div>
+    </section>
+  </main>
+</div>
+
+<div class="bottomnav" role="navigation" aria-label="Разделы приложения">
+  <button class="navbtn active" type="button" data-go="home" aria-label="Главная и акции">
+    <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
+    <span>Главная</span>
+  </button>
+  <button class="navbtn" type="button" data-go="booking" aria-label="Каталог и онлайн-запись">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h3M8 17h6"/></svg>
+    <span>Запись</span>
+  </button>
+  <button class="navbtn" type="button" data-go="card" aria-label="Бонусная карта с QR-кодом">
+    <svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19"/><path d="M7 15h4"/></svg>
+    <span>Карта</span>
+  </button>
+  <button class="navbtn" type="button" data-go="install" aria-label="Установить на экран телефона">
+    <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 20h16"/></svg>
+    <span>Установить</span>
+  </button>
+</div>
+
+<div class="sheet" id="bookingSheet" hidden>
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <button class="sheet-close" type="button" data-close aria-label="Закрыть">×</button>
+    <div id="slotView">
+      <span class="eyebrow">Услуга выбрана</span>
+      <h3 id="sheetTitle">Выберите услугу</h3>
+      <p class="muted" id="sheetHint">Выберите удобное время — это второй шаг.</p>
+      <div class="slots" id="slots"></div>
+    </div>
+    <div id="confirmView" class="confirm" hidden>
+      <span class="confirm-badge">Заявка сформирована</span>
+      <h3>Спасибо! Осталось подтвердить визит</h3>
+      <div class="confirm-row"><span>Услуга</span><strong id="confirmService"></strong></div>
+      <div class="confirm-row"><span>Время</span><strong id="confirmTime"></strong></div>
+      <div class="confirm-row"><span>Код заявки</span><strong id="confirmCode" class="confirm-code"></strong></div>
+      <p class="muted" style="margin-top:14px">Демо-заявка сохранена на этом устройстве. В рабочей версии она уходит администратору.</p>
+      <button class="btn full" type="button" data-close style="margin-top:16px">Готово</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var SLUG = 'barbershop';
+  var STORE = 'aif_' + SLUG + '_';
+  var panels = document.querySelectorAll('.panel');
+  var navButtons = document.querySelectorAll('.navbtn');
+  var sheet = document.getElementById('bookingSheet');
+  var slotView = document.getElementById('slotView');
+  var confirmView = document.getElementById('confirmView');
+  var slotsEl = document.getElementById('slots');
+  var sheetTitle = document.getElementById('sheetTitle');
+  var sheetHint = document.getElementById('sheetHint');
+  var selected = null;
+
+  function storeGet(key, fallback){
+    try { var raw = localStorage.getItem(STORE + key); return raw ? JSON.parse(raw) : fallback; }
+    catch (e) { return fallback; }
+  }
+  function storeSet(key, value){
+    try { localStorage.setItem(STORE + key, JSON.stringify(value)); } catch (e) {}
+  }
+  function formatPoints(n){ return Number(n).toLocaleString('ru-RU'); }
+  function renderPoints(){
+    var points = Number(storeGet('points', 1250));
+    var el = document.getElementById('points');
+    var bar = document.getElementById('progressBar');
+    var left = document.getElementById('pointsLeft');
+    if (!el) return;
+    el.textContent = formatPoints(points);
+    var cycle = 1500;
+    var progress = Math.max(0, Math.min(100, (points % cycle) / cycle * 100));
+    if (points > 0 && points % cycle === 0) progress = 100;
+    if (bar) bar.style.width = progress.toFixed(0) + '%';
+    if (left) left.textContent = formatPoints(Math.max(0, cycle - (points % cycle || cycle))) ;
+  }
+
+  function go(name, updateHash){
+    var found = false;
+    panels.forEach(function(p){
+      var active = p.dataset.panel === name;
+      p.classList.toggle('active', active);
+      if (active) found = true;
+    });
+    if (!found) name = 'home';
+    navButtons.forEach(function(b){
+      var active = b.dataset.go === name;
+      b.classList.toggle('active', active);
+      if (active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    if (updateHash !== false) {
+      try { history.replaceState(null, '', '#' + name); } catch (e) { location.hash = name; }
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  document.querySelectorAll('[data-go]').forEach(function(el){
+    el.addEventListener('click', function(){ go(el.dataset.go); });
+  });
+  document.querySelectorAll('[data-scroll]').forEach(function(el){
+    el.addEventListener('click', function(){
+      var target = document.getElementById(el.dataset.scroll);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+  window.addEventListener('hashchange', function(){
+    go((location.hash || '#home').slice(1), false);
+  });
+
+  function localDateKey(date, hm){
+    return date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0') + 'T' + hm;
+  }
+  function buildSlots(){
+    var booked = storeGet('bookings', []);
+    var busy = {};
+    booked.forEach(function(b){ if (b && b.key) busy[b.key] = true; });
+    var now = new Date();
+    var result = [];
+    var dayNames = ['Сегодня', 'Завтра'];
+    for (var d = 0; d < 3; d++) {
+      var date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d);
+      var label = dayNames[d] || date.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
+      ['10:00','11:30','13:00','15:30','18:00'].forEach(function(hm){
+        var parts = hm.split(':');
+        var slotDate = new Date(date.getFullYear(), date.getMonth(), date.getDate(), Number(parts[0]), Number(parts[1]));
+        if (slotDate.getTime() <= now.getTime() + 55 * 60 * 1000) return;
+        var key = localDateKey(date, hm);
+        if (busy[key]) return;
+        result.push({ key: key, label: label + ', ' + hm });
+      });
+    }
+    return result.slice(0, 10);
+  }
+  function openSheet(button){
+    selected = { name: button.dataset.service, duration: button.dataset.duration };
+    slotView.hidden = false;
+    confirmView.hidden = true;
+    sheetTitle.textContent = selected.name;
+    sheetHint.textContent = 'Услуга: ' + selected.duration + '. Выберите удобное время — это второй шаг.';
+    slotsEl.replaceChildren();
+    var slots = buildSlots();
+    if (!slots.length) {
+      var empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = 'Свободных слотов на ближайшие дни нет. Попробуйте позже или свяжитесь с администратором.';
+      slotsEl.appendChild(empty);
+    }
+    slots.forEach(function(slot){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'slot';
+      b.textContent = slot.label;
+      b.addEventListener('click', function(){ bookSlot(slot); });
+      slotsEl.appendChild(b);
+    });
+    sheet.hidden = false;
+  }
+  function bookSlot(slot){
+    var booked = storeGet('bookings', []);
+    booked.push({ key: slot.key, service: selected.name, label: slot.label, at: new Date().toISOString() });
+    storeSet('bookings', booked);
+    var code = 'AF-' + Math.random().toString(36).slice(2, 7).toUpperCase();
+    var points = Number(storeGet('points', 1250)) + 50;
+    storeSet('points', points);
+    renderPoints();
+    document.getElementById('confirmService').textContent = selected.name;
+    document.getElementById('confirmTime').textContent = slot.label;
+    document.getElementById('confirmCode').textContent = code;
+    slotView.hidden = true;
+    confirmView.hidden = false;
+  }
+  document.querySelectorAll('.service').forEach(function(button){
+    button.addEventListener('click', function(){ openSheet(button); });
+  });
+  function closeSheet(){ sheet.hidden = true; selected = null; }
+  sheet.addEventListener('click', function(e){
+    if (e.target.closest('[data-close]')) closeSheet();
+  });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
+
+  var deferredPrompt = null;
+  var installBtn = document.getElementById('installBtn');
+  var installStatus = document.getElementById('installStatus');
+  window.addEventListener('beforeinstallprompt', function(e){
+    e.preventDefault();
+    deferredPrompt = e;
+    if (installStatus) installStatus.textContent = 'Приложение готово к установке.';
+  });
+  if (installBtn) {
+    installBtn.addEventListener('click', function(){
+      if (!deferredPrompt) {
+        if (installStatus) installStatus.textContent = 'Используйте подсказки ниже: Safari → «Поделиться», Chrome → меню ⋮.';
+        return;
+      }
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then(function(choice){
+        deferredPrompt = null;
+        if (installStatus) installStatus.textContent = choice && choice.outcome === 'accepted' ? 'Устанавливаем…' : 'Можно установить позже из меню браузера.';
+      }).catch(function(){
+        deferredPrompt = null;
+        if (installStatus) installStatus.textContent = 'Установите приложение через меню браузера.';
+      });
+    });
+  }
+  window.addEventListener('appinstalled', function(){
+    if (installStatus) installStatus.textContent = 'Приложение установлено на экран телефона.';
+    if (installBtn) installBtn.hidden = true;
+  });
+  if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
+    if (installStatus) installStatus.textContent = 'Приложение уже открыто как установленное.';
+    if (installBtn) installBtn.hidden = true;
+  }
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('./sw.js').catch(function(){});
+    });
+  }
+
+  renderPoints();
+  go((location.hash || '#home').slice(1), false);
+})();
+</script>
+</body>
+</html>

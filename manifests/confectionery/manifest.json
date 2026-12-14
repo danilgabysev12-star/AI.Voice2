@@ -1,0 +1,65 @@
+{
+  "id": "../../confectionery.html",
+  "name": "Кондитерская «Сладко» — Кондитерские на заказ",
+  "short_name": "Сладко",
+  "description": "Десерты на заказ, которые делают праздник вкуснее.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "../../confectionery.html",
+  "scope": "../../",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "background_color": "#fdf2f8",
+  "theme_color": "#be185d",
+  "categories": [
+    "business",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "../../icons/confectionery-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../../icons/confectionery-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Онлайн-запись",
+      "short_name": "Запись",
+      "description": "Выбрать услугу и время",
+      "url": "../../confectionery.html#booking",
+      "icons": [
+        {
+          "src": "../../icons/confectionery-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Бонусная карта",
+      "short_name": "Карта",
+      "description": "Показать QR-код клиента",
+      "url": "../../confectionery.html#card",
+      "icons": [
+        {
+          "src": "../../icons/confectionery-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "prefer_related_applications": false
+}

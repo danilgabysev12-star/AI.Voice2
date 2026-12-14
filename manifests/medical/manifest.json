@@ -1,0 +1,65 @@
+{
+  "id": "../../medical.html",
+  "name": "Клиника «Здоровье+» — Медицина и стоматология",
+  "short_name": "Здоровье+",
+  "description": "Забота о здоровье без очередей и лишних переживаний.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "../../medical.html",
+  "scope": "../../",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "background_color": "#ecfdf5",
+  "theme_color": "#0f766e",
+  "categories": [
+    "business",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "../../icons/medical-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../../icons/medical-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Онлайн-запись",
+      "short_name": "Запись",
+      "description": "Выбрать услугу и время",
+      "url": "../../medical.html#booking",
+      "icons": [
+        {
+          "src": "../../icons/medical-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Бонусная карта",
+      "short_name": "Карта",
+      "description": "Показать QR-код клиента",
+      "url": "../../medical.html#card",
+      "icons": [
+        {
+          "src": "../../icons/medical-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "prefer_related_applications": false
+}

@@ -1,0 +1,65 @@
+{
+  "id": "../../coffee.html",
+  "name": "Кофейня «Утро» — Кофейни и еда",
+  "short_name": "Утро",
+  "description": "Кофе, завтраки и атмосфера, к которой хочется возвращаться.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "../../coffee.html",
+  "scope": "../../",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "background_color": "#fff7ed",
+  "theme_color": "#a8551f",
+  "categories": [
+    "business",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "../../icons/coffee-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../../icons/coffee-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Онлайн-запись",
+      "short_name": "Запись",
+      "description": "Выбрать услугу и время",
+      "url": "../../coffee.html#booking",
+      "icons": [
+        {
+          "src": "../../icons/coffee-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Бонусная карта",
+      "short_name": "Карта",
+      "description": "Показать QR-код клиента",
+      "url": "../../coffee.html#card",
+      "icons": [
+        {
+          "src": "../../icons/coffee-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "prefer_related_applications": false
+}

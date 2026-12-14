@@ -1,0 +1,115 @@
+{
+  "generated_at": "2026-12-14T20:54:01",
+  "public_base_url": "https://danilgabysev12-star.github.io/AI.Voice2",
+  "data_note": "raw_companies.csv — 1353 строки без телефонов; analyzed_leads.csv — 20 строк с контактами.",
+  "niches": {
+    "coffee": {
+      "slug": "coffee",
+      "source_niche": "Кафе и кофейни",
+      "title": "Кофейни и еда",
+      "brand": "Кофейня «Утро»",
+      "app_url": "https://danilgabysev12-star.github.io/AI.Voice2/coffee.html",
+      "raw_count": 94,
+      "analyzed_count": 0
+    },
+    "beauty": {
+      "slug": "beauty",
+      "source_niche": "Салоны красоты",
+      "title": "Салоны красоты",
+      "brand": "Студия красоты «Сияние»",
+      "app_url": "https://danilgabysev12-star.github.io/AI.Voice2/beauty.html",
+      "raw_count": 119,
+      "analyzed_count": 8
+    },
+    "auto": {
+      "slug": "auto",
+      "source_niche": "Автосервисы",
+      "title": "Автосервисы",
+      "brand": "Автосервис «Дорога»",
+      "app_url": "https://danilgabysev12-star.github.io/AI.Voice2/auto.html",
+      "raw_count": 116,
+      "analyzed_count": 12
+    },
+    "medical": {
+      "slug": "medical",
+      "source_niche": "Стоматологии и медцентры",
+      "title": "Медицина и стоматология",
+      "brand": "Клиника «Здоровье+»",
+      "app_url": "https://danilgabysev12-star.github.io/AI.Voice2/medical.html",
+      "raw_count": 98,
+      "analyzed_count": 0
+    },
+    "repair": {
+      "slug": "repair",
+      "source_niche": "Ремонт квартир",
+      "title": "Ремонт и стройка",
+      "brand": "Мастерская ремонта «Тепло»",
+      "app_url": "https://danilgabysev12-star.github.io/AI.Voice2/repair.html",
+      "raw_count": 118,
+      "analyzed_count": 0
+    },
+    "barbershop": {
+      "slug": "barbershop",
+      "source_niche": "Барбершопы",
+      "title": "Барбершопы",
+      "brand": "Барбершоп «Клинок»",
+      "app_url": "https://danilgabysev12-star.github.io/AI.Voice2/barbershop.html",
+      "raw_count": 118,
+      "analyzed_count": 0
+    },
+    "cleaning": {
+      "slug": "cleaning",
+      "source_niche": "Клининг",
+      "title": "Клининг",
+      "brand": "Клининг «Чисто»",
+      "app_url": "https://danilgabysev12-star.github.io/AI.Voice2/cleaning.html",
+      "raw_count": 120,
+      "analyzed_count": 0
+    },
+    "confectionery": {
+      "slug": "confectionery",
+      "source_niche": "Кондитерские на заказ",
+      "title": "Кондитерские на заказ",
+      "brand": "Кондитерская «Сладко»",
+      "app_url": "https://danilgabysev12-star.github.io/AI.Voice2/confectionery.html",
+      "raw_count": 109,
+      "analyzed_count": 0
+    },
+    "driving": {
+      "slug": "driving",
+      "source_niche": "Автошколы",
+      "title": "Автошколы",
+      "brand": "Автошкола «Право»",
+      "app_url": "https://danilgabysev12-star.github.io/AI.Voice2/driving.html",
+      "raw_count": 107,
+      "analyzed_count": 0
+    },
+    "tutoring": {
+      "slug": "tutoring",
+      "source_niche": "Репетиторы",
+      "title": "Репетиторы",
+      "brand": "Центр «Ориентир»",
+      "app_url": "https://danilgabysev12-star.github.io/AI.Voice2/tutoring.html",
+      "raw_count": 123,
+      "analyzed_count": 0
+    },
+    "furniture": {
+      "slug": "furniture",
+      "source_niche": "Мебель на заказ",
+      "title": "Мебель на заказ",
+      "brand": "Мастерская «Форма»",
+      "app_url": "https://danilgabysev12-star.github.io/AI.Voice2/furniture.html",
+      "raw_count": 120,
+      "analyzed_count": 0
+    },
+    "vet": {
+      "slug": "vet",
+      "source_niche": "Ветеринарные клиники",
+      "title": "Ветеринарные клиники",
+      "brand": "Ветклиника «Лапа»",
+      "app_url": "https://danilgabysev12-star.github.io/AI.Voice2/vet.html",
+      "raw_count": 111,
+      "analyzed_count": 0
+    }
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "id": "../../driving.html",
+  "name": "Автошкола «Право» — Автошколы",
+  "short_name": "Право",
+  "description": "Спокойно, понятно и до уверенного вождения.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "../../driving.html",
+  "scope": "../../",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "background_color": "#eef2ff",
+  "theme_color": "#4338ca",
+  "categories": [
+    "business",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "../../icons/driving-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../../icons/driving-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Онлайн-запись",
+      "short_name": "Запись",
+      "description": "Выбрать услугу и время",
+      "url": "../../driving.html#booking",
+      "icons": [
+        {
+          "src": "../../icons/driving-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Бонусная карта",
+      "short_name": "Карта",
+      "description": "Показать QR-код клиента",
+      "url": "../../driving.html#card",
+      "icons": [
+        {
+          "src": "../../icons/driving-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "prefer_related_applications": false
+}

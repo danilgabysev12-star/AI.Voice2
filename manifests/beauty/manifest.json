@@ -1,0 +1,65 @@
+{
+  "id": "../../beauty.html",
+  "name": "Студия красоты «Сияние» — Салоны красоты",
+  "short_name": "Сияние",
+  "description": "Уход, который видно, и результат, который хочется повторять.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "../../beauty.html",
+  "scope": "../../",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "background_color": "#fff1f7",
+  "theme_color": "#be185d",
+  "categories": [
+    "business",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "../../icons/beauty-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../../icons/beauty-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Онлайн-запись",
+      "short_name": "Запись",
+      "description": "Выбрать услугу и время",
+      "url": "../../beauty.html#booking",
+      "icons": [
+        {
+          "src": "../../icons/beauty-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Бонусная карта",
+      "short_name": "Карта",
+      "description": "Показать QR-код клиента",
+      "url": "../../beauty.html#card",
+      "icons": [
+        {
+          "src": "../../icons/beauty-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "prefer_related_applications": false
+}

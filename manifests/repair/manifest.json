@@ -1,0 +1,65 @@
+{
+  "id": "../../repair.html",
+  "name": "Мастерская ремонта «Тепло» — Ремонт и стройка",
+  "short_name": "Тепло",
+  "description": "Ремонт под ключ с понятной сметой и сроками.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "../../repair.html",
+  "scope": "../../",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "background_color": "#fff7ed",
+  "theme_color": "#b45309",
+  "categories": [
+    "business",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "../../icons/repair-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../../icons/repair-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Онлайн-запись",
+      "short_name": "Запись",
+      "description": "Выбрать услугу и время",
+      "url": "../../repair.html#booking",
+      "icons": [
+        {
+          "src": "../../icons/repair-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Бонусная карта",
+      "short_name": "Карта",
+      "description": "Показать QR-код клиента",
+      "url": "../../repair.html#card",
+      "icons": [
+        {
+          "src": "../../icons/repair-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "prefer_related_applications": false
+}
