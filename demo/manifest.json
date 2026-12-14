@@ -1,74 +1,92 @@
 {
  "demos": {
+  "demos": {
+   "demos": {
+    "dezhnev": {
+     "name": "Дежнёв",
+     "niche": "auto",
+     "city": "Якутск",
+     "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/dezhnev/",
+     "built_at": "2026-12-14 19:12:00"
+    },
+    "grace": {
+     "name": "Grace",
+     "niche": "auto",
+     "city": "Якутск",
+     "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/grace/",
+     "built_at": "2026-12-14 19:12:05"
+    },
+    "sanya": {
+     "name": "Санья",
+     "niche": "auto",
+     "city": "Якутск",
+     "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/sanya/",
+     "built_at": "2026-12-14 19:12:09"
+    },
+    "sonik": {
+     "name": "Соник",
+     "niche": "auto",
+     "city": "Якутск",
+     "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/sonik/",
+     "built_at": "2026-12-14 19:12:14"
+    },
+    "avtodom": {
+     "name": "Автодом",
+     "niche": "auto",
+     "city": "Якутск",
+     "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/avtodom/",
+     "built_at": "2026-12-14 19:12:18"
+    },
+    "autohelp": {
+     "name": "AutoHelp",
+     "niche": "auto",
+     "city": "Якутск",
+     "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/autohelp/",
+     "built_at": "2026-12-14 19:12:23"
+    },
+    "topcar": {
+     "name": "TopCar",
+     "niche": "auto",
+     "city": "Якутск",
+     "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/topcar/",
+     "built_at": "2026-12-14 19:12:27"
+    },
+    "sto-1": {
+     "name": "СТО-1",
+     "niche": "auto",
+     "city": "Якутск",
+     "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/sto-1/",
+     "built_at": "2026-12-14 19:12:32"
+    },
+    "mamont": {
+     "name": "Mamont",
+     "niche": "auto",
+     "city": "Якутск",
+     "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/mamont/",
+     "built_at": "2026-12-14 19:12:36"
+    },
+    "refresh-service": {
+     "name": "Refresh Service",
+     "niche": "auto",
+     "city": "Якутск",
+     "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/refresh-service/",
+     "built_at": "2026-12-14 19:12:41"
+    }
+   },
+   "dezhnev": {
+    "name": "Дежнёв",
+    "niche": "auto",
+    "city": "Якутск",
+    "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/dezhnev/",
+    "built_at": "2026-12-14 19:14:55"
+   }
+  },
   "dezhnev": {
    "name": "Дежнёв",
    "niche": "auto",
    "city": "Якутск",
    "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/dezhnev/",
-   "built_at": "2026-12-14 19:12:00"
-  },
-  "grace": {
-   "name": "Grace",
-   "niche": "auto",
-   "city": "Якутск",
-   "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/grace/",
-   "built_at": "2026-12-14 19:12:05"
-  },
-  "sanya": {
-   "name": "Санья",
-   "niche": "auto",
-   "city": "Якутск",
-   "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/sanya/",
-   "built_at": "2026-12-14 19:12:09"
-  },
-  "sonik": {
-   "name": "Соник",
-   "niche": "auto",
-   "city": "Якутск",
-   "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/sonik/",
-   "built_at": "2026-12-14 19:12:14"
-  },
-  "avtodom": {
-   "name": "Автодом",
-   "niche": "auto",
-   "city": "Якутск",
-   "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/avtodom/",
-   "built_at": "2026-12-14 19:12:18"
-  },
-  "autohelp": {
-   "name": "AutoHelp",
-   "niche": "auto",
-   "city": "Якутск",
-   "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/autohelp/",
-   "built_at": "2026-12-14 19:12:23"
-  },
-  "topcar": {
-   "name": "TopCar",
-   "niche": "auto",
-   "city": "Якутск",
-   "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/topcar/",
-   "built_at": "2026-12-14 19:12:27"
-  },
-  "sto-1": {
-   "name": "СТО-1",
-   "niche": "auto",
-   "city": "Якутск",
-   "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/sto-1/",
-   "built_at": "2026-12-14 19:12:32"
-  },
-  "mamont": {
-   "name": "Mamont",
-   "niche": "auto",
-   "city": "Якутск",
-   "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/mamont/",
-   "built_at": "2026-12-14 19:12:36"
-  },
-  "refresh-service": {
-   "name": "Refresh Service",
-   "niche": "auto",
-   "city": "Якутск",
-   "url": "https://danilgabysev12-star.github.io/AI.Voice2/demo/refresh-service/",
-   "built_at": "2026-12-14 19:12:41"
+   "built_at": "2026-12-14 19:16:45"
   }
  }
 }
