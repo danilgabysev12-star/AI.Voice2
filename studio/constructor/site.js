@@ -171,12 +171,12 @@
   };
 
   var THEMES = {
-    warm: { name: 'Тёплая', paper: '#faf5f1', ink: '#161011', accent: '#a86b4a', soft: '#e8c3a5', muted: '#6d6a66', line: 'rgba(0,0,0,.12)', display: "Georgia,'Times New Roman',serif", heroImg: 'radial' },
-    noir: { name: 'Графит', paper: '#f2f3f5', ink: '#0b0d10', accent: '#ff5a1f', soft: '#9fb4c7', muted: '#5f646b', line: 'rgba(0,0,0,.13)', display: "-apple-system,'Segoe UI',Roboto,sans-serif", heroImg: 'radial' },
-    mint: { name: 'Мята', paper: '#f4faf8', ink: '#0b1f1c', accent: '#0f8f7a', soft: '#bfe8de', muted: '#5d6b68', line: 'rgba(0,0,0,.11)', display: "-apple-system,'Segoe UI',Roboto,sans-serif", heroImg: 'radial' },
-    sand: { name: 'Песок', paper: '#f4f1ea', ink: '#1b1a17', accent: '#8a6a3f', soft: '#ddc9a8', muted: '#6b665c', line: 'rgba(0,0,0,.13)', display: "Georgia,'Times New Roman',serif", heroImg: 'radial' },
-    cafe: { name: 'Кофе', paper: '#fbf6ee', ink: '#241a12', accent: '#7a4a2b', soft: '#e3c9a8', muted: '#6f6357', line: 'rgba(0,0,0,.12)', display: "Georgia,'Times New Roman',serif", heroImg: 'radial' },
-    mono: { name: 'Моно', paper: '#f5f5f3', ink: '#121314', accent: '#3b5bdb', soft: '#c9d3f7', muted: '#62666d', line: 'rgba(0,0,0,.12)', display: "-apple-system,'Segoe UI',Roboto,sans-serif", heroImg: 'radial' }
+    warm: { name: 'Тёплая', paper: '#faf5f1', ink: '#161011', accent: '#a86b4a', soft: '#e8c3a5', em: '#f3c3ad', muted: '#6d6a66', line: 'rgba(0,0,0,.12)', display: "Georgia,'Times New Roman',serif", heroImg: 'radial' },
+    noir: { name: 'Графит', paper: '#f2f3f5', ink: '#0b0d10', accent: '#ff5a1f', soft: '#9fb4c7', em: '#ffb08a', muted: '#5f646b', line: 'rgba(0,0,0,.13)', display: "-apple-system,'Segoe UI',Roboto,sans-serif", heroImg: 'radial' },
+    mint: { name: 'Мята', paper: '#f4faf8', ink: '#0b1f1c', accent: '#0f8f7a', soft: '#bfe8de', em: '#9fe0d2', muted: '#5d6b68', line: 'rgba(0,0,0,.11)', display: "-apple-system,'Segoe UI',Roboto,sans-serif", heroImg: 'radial' },
+    sand: { name: 'Песок', paper: '#f4f1ea', ink: '#1b1a17', accent: '#8a6a3f', soft: '#ddc9a8', em: '#e6c9a3', muted: '#6b665c', line: 'rgba(0,0,0,.13)', display: "Georgia,'Times New Roman',serif", heroImg: 'radial' },
+    cafe: { name: 'Кофе', paper: '#fbf6ee', ink: '#241a12', accent: '#7a4a2b', soft: '#e3c9a8', em: '#f0c9a0', muted: '#6f6357', line: 'rgba(0,0,0,.12)', display: "Georgia,'Times New Roman',serif", heroImg: 'radial' },
+    mono: { name: 'Моно', paper: '#f5f5f3', ink: '#121314', accent: '#3b5bdb', soft: '#c9d3f7', em: '#b9c6ff', muted: '#62666d', line: 'rgba(0,0,0,.12)', display: "-apple-system,'Segoe UI',Roboto,sans-serif", heroImg: 'radial' }
   };
 
   var SITE_CSS = `
@@ -204,7 +204,7 @@ a{color:inherit}
 .eyebrow{margin:0 0 24px;font-size:11.5px;letter-spacing:.24em;text-transform:uppercase;color:var(--soft)}
 .eyebrow span{opacity:.5;margin:0 10px}
 h1{margin:0;font-size:clamp(36px,6.4vw,80px);line-height:.99;letter-spacing:-.035em;font-weight:800;max-width:16ch}
-h1 em{font-family:var(--display);font-style:italic;font-weight:400;letter-spacing:-.01em;color:var(--soft)}
+h1 em{font-family:var(--display);font-style:italic;font-weight:400;letter-spacing:-.01em;color:var(--em,var(--soft))}
 .hero .sub{margin:24px 0 0;font-size:clamp(16px,1.9vw,20px);line-height:1.55;color:rgba(255,255,255,.76);max-width:47ch}
 .chip{display:inline-flex;align-items:center;gap:9px;margin:30px 0 0;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.22);font-size:13px;color:rgba(255,255,255,.9)}
 .chip i{font-style:normal;color:#ffce4d}
@@ -471,7 +471,7 @@ body.has-demo-bar{padding-bottom:52px}
     ].join('\n');
 
     var bodyStyles = '--ink:' + T.ink + ';--paper:' + T.paper + ';--accent:' + s.accent +
-      ';--soft:' + T.soft + ';--muted:' + T.muted + ';--line:' + T.line + ';--display:' + T.display +
+      ';--soft:' + T.soft + ';--em:' + T.em + ';--muted:' + T.muted + ';--line:' + T.line + ';--display:' + T.display +
       ';--sans:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,\'Helvetica Neue\',Arial,sans-serif';
 
     var body = [

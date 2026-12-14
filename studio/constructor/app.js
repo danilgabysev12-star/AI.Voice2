@@ -398,7 +398,9 @@
     render: render,
     setSpec: function (spec) {
       state = Object.assign(blankState(), spec || {});
-      ['tagline', 'services', 'adv', 'theme', 'accent'].forEach(function (k) { flags[k] = true; });
+      ['tagline', 'services', 'adv', 'theme', 'accent'].forEach(function (k) {
+        flags[k] = !!(spec && spec[k] !== undefined && spec[k] !== '');
+      });
       if (!state.services || !state.services.length) { flags.services = false; state.services = []; }
       if (!state.advantages || !state.advantages.length) { flags.adv = false; state.advantages = []; }
       applyPreset(state.niche, false);
