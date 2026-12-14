@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конструктор сайта · D.Studio</title>
+<meta name="description" content="Соберите макет сайта для своего бизнеса за 3 минуты. Бесплатно. Публикация — 2 990 ₽.">
+<meta name="robots" content="noindex, follow">
+<meta name="theme-color" content="#0e0f11">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23e2572b'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-size='34' fill='%23fff' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="panel">
+    <div class="panel__head">
+      <div class="logo"><b>D</b><div><strong>Конструктор</strong><br><span>D.Studio · Якутск</span></div></div>
+      <div class="head-actions">
+        <button class="icon-btn" id="btnReset" title="Сбросить" aria-label="Сбросить">↺</button>
+      </div>
+    </div>
+
+    <div class="panel__body">
+      <div class="group">
+        <h3>Бизнес</h3>
+        <label class="field"><span>Название</span><input id="f-brand" data-k="brand" autocomplete="off" placeholder="Например, «Полдень»"></label>
+        <div class="row2">
+          <label class="field"><span>Ниша</span><select id="f-niche" data-k="niche"></select></label>
+          <label class="field"><span>Город</span><input id="f-city" data-k="city" autocomplete="off"></label>
+        </div>
+        <label class="field"><span>Телефон</span><input id="f-phone" data-k="phone" inputmode="tel" autocomplete="off" placeholder="+7 914 000-00-00"></label>
+        <label class="field"><span>WhatsApp</span><input id="f-wa" data-k="wa" inputmode="tel" autocomplete="off" placeholder="Если отличается от телефона"></label>
+        <div class="row2">
+          <label class="field"><span>Адрес</span><input id="f-addr" data-k="addr" autocomplete="off" placeholder="ул. Ленина, 1"></label>
+          <label class="field"><span>Часы</span><input id="f-hours" data-k="hours" autocomplete="off" placeholder="10:00–20:00"></label>
+        </div>
+      </div>
+
+      <div class="group">
+        <h3>Тексты</h3>
+        <label class="field"><span>Заголовок на первом экране</span><input id="f-tagline" data-k="tagline" autocomplete="off"></label>
+        <label class="field"><span>О бизнесе</span><textarea id="f-about" data-k="about" placeholder="2–3 предложения: что делаете и для кого"></textarea></label>
+        <div class="row2">
+          <label class="field"><span>Рейтинг (2ГИС)</span><input id="f-rating" data-k="rating" autocomplete="off" placeholder="4.8"></label>
+          <label class="field"><span>Отзывов</span><input id="f-reviews" data-k="reviews" autocomplete="off" placeholder="126"></label>
+        </div>
+        <label class="field"><span>Цитата (необязательно)</span><textarea id="f-quote" data-k="quote" placeholder="Фраза, которую хотите поставить в центр страницы"></textarea></label>
+      </div>
+
+      <div class="group">
+        <h3>Услуги</h3>
+        <div id="services"></div>
+        <button class="add-btn" id="btnAddSvc" type="button">+ Добавить услугу</button>
+      </div>
+
+      <div class="group">
+        <h3>Почему вы</h3>
+        <div id="advantages"></div>
+        <button class="add-btn" id="btnAddAdv" type="button">+ Добавить пункт</button>
+      </div>
+
+      <div class="group">
+        <h3>Оформление</h3>
+        <div class="themes" id="themes"></div>
+        <label class="field" style="margin-top:10px"><span>Свой акцент</span><input id="f-accent" type="color" data-k="accent" style="padding:3px;height:36px"></label>
+      </div>
+    </div>
+
+    <div class="panel__foot">
+      <div class="btn-row">
+        <button class="btn btn--ghost" id="btnDownload" type="button">Скачать макет</button>
+        <button class="btn btn--primary" id="btnPublish" type="button">Опубликовать</button>
+      </div>
+      <button class="btn btn--ghost" id="btnCopy" type="button">Скопировать ссылку на макет</button>
+      <p class="note">Публикация — 2 990 ₽: адрес, правки и 30 дней поддержки. Скачайте макет и пришлите файл в WhatsApp — вернём готовую ссылку.</p>
+    </div>
+  </aside>
+
+  <main class="stage">
+    <div class="stage__bar">
+      <span class="url" id="stageUrl">превью · обновляется сразу</span>
+      <div class="devices">
+        <button class="icon-btn is-on" data-dev="desktop" title="Компьютер" aria-label="Компьютер">▭</button>
+        <button class="icon-btn" data-dev="mobile" title="Телефон" aria-label="Телефон">▯</button>
+      </div>
+    </div>
+    <div class="stage__canvas">
+      <div class="frame-wrap" id="frameWrap"><iframe id="frame" title="Превью сайта" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"></iframe></div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:20px;color:#fff">Для конструктора нужен JavaScript.</p></noscript>
+<script src="site.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
