@@ -391,7 +391,7 @@ body.has-demo-bar{padding-bottom:52px}
     var mapQ = [s.brand, s.addr, s.city].filter(Boolean).join(' ');
     var map = mapHref(mapQ);
     var year = new Date().getFullYear();
-    var title = s.brand + ' — ' + s.label + ' в ' + s.city;
+    var title = s.brand + ' — ' + s.label + ' в ' + s.cityPrep;
     var desc = (s.about || s.tagline).replace(/\s+/g, ' ').slice(0, 180);
     var demoHint = s.demo ? '<span class="hint">пример</span>' : '';
 
